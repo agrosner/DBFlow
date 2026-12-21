@@ -8,7 +8,7 @@ import com.dbflow5.codegen.shared.validation.ObjectValidatorMap
 import com.dbflow5.codegen.shared.validation.TypeConverterValidator
 import org.koin.dsl.module
 
-val sharedModule = module {
+fun sharedModule() = module {
     single { ReferencesCache(get()) }
     single { TypeConverterCache(get()) }
     single { SQLiteLookup() }

@@ -4,7 +4,6 @@ import org.jetbrains.kotlin.cli.common.ExitCode
 import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
-import java.net.URLClassLoader
 import java.nio.file.Files
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import java.io.File
@@ -305,12 +304,11 @@ private fun compile(
             writeText(source.contents)
         }.absolutePath
     }
-    val classpath = generateSequence(DBFlowCompilerPluginTest::class.java.classLoader) { it.parent }
-        .filterIsInstance<URLClassLoader>()
-        .flatMap { it.getURLs().asSequence() }
-        .filter { it.protocol == "file" }
-        .map { File(it.toURI()) }
-        .toList() + classpaths
+    // Gradle's isolated test worker does not expose its classpath through
+    // URLClassLoader or java.class.path. Use the test task's actual classpath.
+    val classpath = requireNotNull(System.getProperty("dbflow.test.classpath")) {
+        "Gradle must provide the compiler test classpath"
+    }.split(File.pathSeparator).map(::File).filter(File::exists) + classpaths
     val args = buildList {
         addAll(listOf("-no-stdlib", "-no-reflect", "-jvm-target", "17"))
         addAll(listOf("-classpath", classpath.distinct().joinToString(File.pathSeparator)))

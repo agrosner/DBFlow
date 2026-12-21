@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
 
@@ -115,4 +117,22 @@ tasks.withType<KotlinNativeTest>().configureEach {
         "DBFLOW_RESOURCES_DIR",
         layout.projectDirectory.dir("src/commonMain/resources").asFile.absolutePath,
     )
+}
+
+
+// Mockito's inline mock maker needs instrumentation. Attach the version-aligned
+// agent at JVM startup instead of relying on dynamic self-attachment (JDK 21+).
+val mockitoAgent by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    mockitoAgent(libs.mockito.core)
+}
+tasks.named<Test>("jvmTest") {
+    val agent = project.objects.fileCollection().from(mockitoAgent)
+    inputs.files(agent).withPropertyName("mockitoAgent")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-javaagent:" + agent.singleFile.absolutePath)
+    })
 }

@@ -24,7 +24,7 @@ import org.koin.dsl.module
 /**
  * Description:
  */
-val codeGenModule = module {
+fun codeGenModule() = module {
     single { NameAllocator() }
     single { InlineTypeConverterWriter(get()) }
     single { ManyToManyClassWriter(get(), get(), get()) }

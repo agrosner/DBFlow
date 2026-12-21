@@ -72,7 +72,11 @@ val compilerJar = tasks.named<Jar>(compilerTarget.artifactsTaskName)
 tasks.withType<Test>().configureEach {
     val jar = compilerJar.flatMap { it.archiveFile }
     inputs.file(jar)
+    val testClasspath = classpath
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("-Ddbflow.compiler.jar=" + jar.get().asFile.absolutePath)
+        listOf(
+            "-Ddbflow.compiler.jar=" + jar.get().asFile.absolutePath,
+            "-Ddbflow.test.classpath=" + testClasspath.asPath,
+        )
     })
 }

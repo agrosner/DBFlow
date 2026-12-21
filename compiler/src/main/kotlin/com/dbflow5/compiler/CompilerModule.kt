@@ -14,14 +14,16 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 internal object CompilerModule {
+    // The DevKit reuses plugin classloaders. Build fresh Koin modules so names,
+    // references and type converters cannot leak between compiler invocations.
     fun modules(): List<Module> = listOf(
-        sharedModule,
-        codeGenModule,
-        compilerModule,
+        sharedModule(),
+        codeGenModule(),
+        compilerModule(),
     )
 }
 
-private val compilerModule = module {
+private fun compilerModule() = module {
     single<Platforms> { CompilerPlatforms }
     single<OriginatingFileTypeSpecAdder> { IrOriginatingFileTypeSpecAdder }
     single { IrPropertyParser() }
