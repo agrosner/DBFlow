@@ -1,7 +1,11 @@
 package com.dbflow5.compiler
 
-import com.tschuchort.compiletesting.KotlinCompilation
-import com.tschuchort.compiletesting.SourceFile
+import org.jetbrains.kotlin.cli.common.ExitCode
+import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.net.URLClassLoader
+import java.nio.file.Files
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import java.io.File
 import kotlin.test.Test
@@ -17,10 +21,9 @@ class DBFlowCompilerPluginTest {
             deleteRecursively()
             mkdirs()
         }
-        System.setProperty(com.dbflow5.compiler.ir.GENERATED_DIR_PROPERTY, generated.absolutePath)
         val result = compile(generated, listOf(modelsSource()))
 
-        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, message = result.messages)
+        assertEquals(ExitCode.OK, result.exitCode, message = result.messages)
         val generatedFiles = generated.walkTopDown().filter { it.extension == "kt" }.toList()
         assertTrue(
             generatedFiles.isNotEmpty(),
@@ -78,7 +81,7 @@ class DBFlowCompilerPluginTest {
             generated = generated,
             sources = listOf(modelsSource()),
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, models.exitCode, message = models.messages)
+        assertEquals(ExitCode.OK, models.exitCode, message = models.messages)
 
         val generatedSources = generated.walkTopDown()
             .filter { it.extension == "kt" }
@@ -113,7 +116,7 @@ class DBFlowCompilerPluginTest {
                 ),
             ),
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, usage.exitCode, message = usage.messages)
+        assertEquals(ExitCode.OK, usage.exitCode, message = usage.messages)
         val classFile = usage.outputDirectory.resolve("com/example/UsageKt.class")
         assertTrue(classFile.exists(), usage.outputDirectory.walkTopDown().joinToString())
         val bytecode = classFile.readText(Charsets.ISO_8859_1)
@@ -144,7 +147,7 @@ class DBFlowCompilerPluginTest {
                 ),
             ),
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, message = result.messages)
+        assertEquals(ExitCode.OK, result.exitCode, message = result.messages)
     }
 
     @Test
@@ -154,7 +157,7 @@ class DBFlowCompilerPluginTest {
             mkdirs()
         }
         val models = compile(generated, listOf(modelsSource()))
-        assertEquals(KotlinCompilation.ExitCode.OK, models.exitCode, message = models.messages)
+        assertEquals(ExitCode.OK, models.exitCode, message = models.messages)
 
         val generatedSources = generated.walkTopDown()
             .filter { it.extension == "kt" }
@@ -176,7 +179,7 @@ class DBFlowCompilerPluginTest {
                 ),
             ),
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, usage.exitCode, message = usage.messages)
+        assertEquals(ExitCode.OK, usage.exitCode, message = usage.messages)
     }
 
     @Test
@@ -202,7 +205,7 @@ class DBFlowCompilerPluginTest {
                 ),
             ),
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, message = result.messages)
+        assertEquals(ExitCode.OK, result.exitCode, message = result.messages)
     }
 
     @Test
@@ -212,7 +215,7 @@ class DBFlowCompilerPluginTest {
             mkdirs()
         }
         val models = compile(generated, listOf(modelsSource()))
-        assertEquals(KotlinCompilation.ExitCode.OK, models.exitCode, message = models.messages)
+        assertEquals(ExitCode.OK, models.exitCode, message = models.messages)
 
         val usage = compile(
             generated = generated,
@@ -231,7 +234,7 @@ class DBFlowCompilerPluginTest {
             ),
             classpaths = listOf(models.outputDirectory),
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, usage.exitCode, message = usage.messages)
+        assertEquals(ExitCode.OK, usage.exitCode, message = usage.messages)
     }
 
     @Test
@@ -241,7 +244,7 @@ class DBFlowCompilerPluginTest {
             mkdirs()
         }
         val models = compile(generated, listOf(modelsSource()))
-        assertEquals(KotlinCompilation.ExitCode.OK, models.exitCode, message = models.messages)
+        assertEquals(ExitCode.OK, models.exitCode, message = models.messages)
         val companionClass = models.outputDirectory.resolve("com/example/User\$Companion.class")
         assertTrue(
             companionClass.exists(),
@@ -266,33 +269,65 @@ class DBFlowCompilerPluginTest {
             classpaths = listOf(models.outputDirectory),
             applyPlugin = false,
         )
-        assertEquals(KotlinCompilation.ExitCode.OK, usage.exitCode, message = usage.messages)
+        assertEquals(ExitCode.OK, usage.exitCode, message = usage.messages)
     }
 }
 
-@OptIn(ExperimentalCompilerApi::class)
+private data class SourceFile(val name: String, val contents: String) {
+    companion object {
+        fun kotlin(name: String, contents: String) = SourceFile(name, contents)
+    }
+}
+
+private data class CompilationResult(
+    val exitCode: ExitCode,
+    val messages: String,
+    val outputDirectory: File,
+)
+
+/**
+ * Use the compiler supplied by the DevKit target's test runtime and load the actual
+ * multi-version plugin jar. This exercises the generated registrar and processor,
+ * classloader isolation, compiler version selection and both compilation passes.
+ */
 private fun compile(
     generated: File,
     sources: List<SourceFile>,
     classpaths: List<File> = emptyList(),
     applyPlugin: Boolean = true,
-) = KotlinCompilation().apply {
-    this.sources = sources
-    inheritClassPath = true
-    this.classpaths = classpaths
-    jvmTarget = "21"
-    if (applyPlugin) {
-        compilerPluginRegistrars = listOf(DBFlowCompilerPluginRegistrar())
-        commandLineProcessors = listOf(DBFlowCommandLineProcessor())
-        pluginOptions = listOf(
-            com.tschuchort.compiletesting.PluginOption(
-                DBFlowCommandLineProcessor.PLUGIN_ID,
-                DBFlowCommandLineProcessor.OPTION_GENERATED_DIR,
-                generated.absolutePath,
-            )
-        )
+): CompilationResult {
+    val work = Files.createTempDirectory("dbflow-compiler-test").toFile()
+    val sourceDir = work.resolve("sources").apply { mkdirs() }
+    val output = work.resolve("classes").apply { mkdirs() }
+    val sourcePaths = sources.map { source ->
+        sourceDir.resolve(source.name).apply {
+            parentFile.mkdirs()
+            writeText(source.contents)
+        }.absolutePath
     }
-}.compile()
+    val classpath = generateSequence(DBFlowCompilerPluginTest::class.java.classLoader) { it.parent }
+        .filterIsInstance<URLClassLoader>()
+        .flatMap { it.getURLs().asSequence() }
+        .filter { it.protocol == "file" }
+        .map { File(it.toURI()) }
+        .toList() + classpaths
+    val args = buildList {
+        addAll(listOf("-no-stdlib", "-no-reflect", "-jvm-target", "17"))
+        addAll(listOf("-classpath", classpath.distinct().joinToString(File.pathSeparator)))
+        addAll(listOf("-d", output.absolutePath))
+        if (applyPlugin) {
+            val jar = requireNotNull(System.getProperty("dbflow.compiler.jar")) {
+                "Gradle must provide the packaged DevKit plugin"
+            }
+            add("-Xplugin=$jar")
+            addAll(listOf("-P", "plugin:${DBFlowCommandLineProcessor.PLUGIN_ID}:${DBFlowCommandLineProcessor.OPTION_GENERATED_DIR}=${generated.absolutePath}"))
+        }
+        addAll(sourcePaths)
+    }
+    val messages = ByteArrayOutputStream()
+    val exitCode = PrintStream(messages).use { K2JVMCompiler().exec(it, *args.toTypedArray()) }
+    return CompilationResult(exitCode, messages.toString(Charsets.UTF_8), output)
+}
 
 private fun modelsSource(): SourceFile = SourceFile.kotlin(
     "Models.kt",

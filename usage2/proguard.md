@@ -10,6 +10,6 @@ Generated Kotlin is compiled with your app. Keep the holder factory and SQLCiphe
 SQLCipher:
 
 ```
--keep class net.sqlcipher.** { *; }
--dontwarn net.sqlcipher.**
+-keep class net.zetetic.database.** { *; }
+-dontwarn net.zetetic.database.**
 ```

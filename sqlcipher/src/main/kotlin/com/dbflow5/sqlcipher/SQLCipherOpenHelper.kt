@@ -15,8 +15,8 @@ import com.dbflow5.database.config.DBSettings
 import com.dbflow5.database.migration.DefaultMigrator
 import com.dbflow5.database.migration.Migrator
 import com.dbflow5.delegates.databaseProperty
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 
 /**
  * Description: The replacement [OpenHelper] for SQLCipher. Specify a subclass of this is [DBSettings]
@@ -28,7 +28,7 @@ class SQLCipherOpenHelper(
     /**
      * @return The SQLCipher secret for opening this database.
      */
-    private val secret: String,
+    secret: String,
     callback: DatabaseCallback?,
     migrator: Migrator = DefaultMigrator(AndroidMigrationFileHelper(context), generatedDatabase),
     override val delegate: DatabaseHelperDelegate =
@@ -36,13 +36,17 @@ class SQLCipherOpenHelper(
             callback, generatedDatabase,
             helper = DatabaseHelper(migrator, generatedDatabase),
             databaseBackup = DatabaseBackup(context, generatedDatabase)
-        ).also {
-            SQLiteDatabase.loadLibs(context)
-        },
+        ),
 ) : SQLiteOpenHelper(
     context,
     generatedDatabase.openHelperName,
-    null, generatedDatabase.databaseVersion
+    secret,
+    null,
+    generatedDatabase.databaseVersion,
+    0,
+    null,
+    null,
+    false,
 ), OpenHelper, OpenHelperDelegate by delegate {
 
     private val _databaseName = generatedDatabase.databaseFileName
@@ -53,7 +57,7 @@ class SQLCipherOpenHelper(
     private var openedDatabase: SQLCipherDatabaseConnection? = null
 
     override val database: SQLCipherDatabaseConnection by databaseProperty {
-        SQLCipherDatabaseConnection.from(getWritableDatabase(secret), generatedDatabase)
+        SQLCipherDatabaseConnection.from(getWritableDatabase(), generatedDatabase)
             .also { openedDatabase = it }
     }
 
@@ -107,7 +111,7 @@ class SQLCipherOpenHelper(
     }
 
     override fun close() {
-        database.database.close()
+        super.close()
     }
 
     override fun delete() {
@@ -115,6 +119,10 @@ class SQLCipherOpenHelper(
     }
 
     companion object {
+        init {
+            System.loadLibrary("sqlcipher")
+        }
+
         /**
          * Provides a handy interface for [OpenHelperCreator] usage.
          */

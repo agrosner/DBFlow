@@ -3,7 +3,6 @@ plugins {
 }
 
 configureJdk(
-    "com.squareup.kotlinpoet.ksp.KotlinPoetKspPreview",
     "kotlin.ExperimentalStdlibApi",
     "com.squareup.kotlinpoet.javapoet.KotlinPoetJavaPoetPreview",
 )

@@ -1,7 +1,9 @@
 package com.dbflow5.gradle
 
+import com.dbflow5.compiler.PluginInfo
 import org.gradle.api.Project
 import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.attributes.Usage
 import org.gradle.api.file.Directory
 import org.gradle.api.provider.Provider
@@ -9,12 +11,9 @@ import org.gradle.api.tasks.JavaExec
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
-import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
-import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerPluginSupportPlugin
+import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
-import org.jetbrains.kotlin.gradle.plugin.SubpluginArtifact
-import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.io.File
 
@@ -37,7 +36,7 @@ import java.io.File
  * sources as part of `commonMain`/`main`, so main artifacts contain the
  * generated code and test source sets are not involved.
  */
-class DBFlowGradlePlugin : KotlinCompilerPluginSupportPlugin {
+class DBFlowGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
 
     override fun apply(target: Project) {
         super.apply(target)
@@ -52,25 +51,9 @@ class DBFlowGradlePlugin : KotlinCompilerPluginSupportPlugin {
         }
     }
 
-    override fun isApplicable(kotlinCompilation: KotlinCompilation<*>): Boolean = true
-
-    override fun getCompilerPluginId(): String = PLUGIN_ID
-
-    override fun getPluginArtifact(): SubpluginArtifact =
-        SubpluginArtifact(
-            groupId = GROUP,
-            artifactId = COMPILER_ARTIFACT,
-            version = VERSION,
-        )
-
-    /**
-     * Regular compilations never generate sources themselves; the dedicated
-     * [GENERATE_TASK_NAME] task passes its own options on the command line.
-     */
-    override fun applyToCompilation(
-        kotlinCompilation: KotlinCompilation<*>,
-    ): Provider<List<SubpluginOption>> =
-        kotlinCompilation.target.project.provider { emptyList() }
+    // DBFlow wires its runtime into commonMain/main before the generation task resolves
+    // the model classpath; don't add it a second time per target.
+    override fun Project.shouldAddRuntimeDependency(): Boolean = false
 
     private fun Project.generatedDir(): Provider<Directory> =
         layout.buildDirectory.dir(GENERATED_DIR)
@@ -91,7 +74,7 @@ class DBFlowGradlePlugin : KotlinCompilerPluginSupportPlugin {
             // every compilation that consumes the generated sources.
             kotlin.srcDir(generateTask.map { generated.get() })
             dependencies {
-                implementation("$GROUP:$LIB_ARTIFACT:$VERSION")
+                info.companionLibraryCoordinates.forEach(::implementation)
             }
         }
         kotlinExtension.targets.withType(KotlinNativeTarget::class.java).configureEach {
@@ -111,7 +94,7 @@ class DBFlowGradlePlugin : KotlinCompilerPluginSupportPlugin {
         kotlinExtension.sourceSets.named("main") {
             kotlin.srcDir(generateTask.map { generated.get() })
         }
-        dependencies.add("implementation", "$GROUP:$LIB_ARTIFACT:$VERSION")
+        info.companionLibraryCoordinates.forEach { dependencies.add("implementation", it) }
     }
 
     /**
@@ -124,18 +107,23 @@ class DBFlowGradlePlugin : KotlinCompilerPluginSupportPlugin {
         modelSourceSetName: String,
         dependencyScopes: List<String>,
     ): org.gradle.api.tasks.TaskProvider<JavaExec> {
-        val runnerClasspath = configurations.create("dbflowCompilerRunner") {
-            isCanBeConsumed = false
-            defaultDependencies {
-                add(project.dependencies.create("org.jetbrains.kotlin:kotlin-compiler-embeddable:$KOTLIN_VERSION"))
-                add(project.dependencies.create("org.jetbrains.kotlin:kotlin-reflect:$KOTLIN_VERSION"))
-                add(project.dependencies.create("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:$COROUTINES_VERSION"))
-            }
-        }
+        // Reuse the consumer KGP's compiler classpath, so code generation runs with
+        // the same compiler version as regular compilation.
+        val runnerClasspath = configurations.named("kotlinCompilerClasspath")
         val compilerPlugin = configurations.create("dbflowCompilerPlugin") {
             isCanBeConsumed = false
+            // The DevKit packages dependencies and all supported compiler versions in
+            // one JVM jar. Explicitly select that runtime artifact (not KMP metadata).
+            isTransitive = false
+            attributes {
+                attribute(KotlinPlatformType.attribute, KotlinPlatformType.jvm)
+                attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+                attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, Category.LIBRARY))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, project.objects.named(LibraryElements::class.java, LibraryElements.JAR))
+            }
             defaultDependencies {
-                add(project.dependencies.create("$GROUP:$COMPILER_ARTIFACT:$VERSION"))
+                val artifact = info.artifact
+                add(project.dependencies.create("${artifact.groupId}:${artifact.artifactId}:${artifact.version}"))
             }
         }
         val modelClasspath = configurations.create("dbflowModelClasspath") {
@@ -221,16 +209,6 @@ class DBFlowGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     internal companion object {
         const val PLUGIN_ID = "com.dbflow5.compiler"
-        const val GROUP = "com.dbflow5"
-        const val COMPILER_ARTIFACT = "compiler"
-        const val LIB_ARTIFACT = "lib"
-
-        /** Keep in sync with the published module versions. */
-        const val VERSION = "5.0.0-alpha2"
-
-        /** Keep in sync with the Kotlin version the compiler plugin builds against. */
-        const val KOTLIN_VERSION = "2.4.10"
-        const val COROUTINES_VERSION = "1.10.2"
         const val GENERATED_DIR = "generated/dbflow/commonMain/kotlin"
         const val SQLITE_LINKER_OPT = "-lsqlite3"
         const val GENERATE_TASK_NAME = "dbflowGenerate"

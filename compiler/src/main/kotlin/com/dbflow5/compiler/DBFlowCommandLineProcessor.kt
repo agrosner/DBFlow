@@ -2,7 +2,7 @@ package com.dbflow5.compiler
 
 import org.jetbrains.kotlin.compiler.plugin.AbstractCliOption
 import org.jetbrains.kotlin.compiler.plugin.CliOption
-import org.jetbrains.kotlin.compiler.plugin.CommandLineProcessor
+import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitCLP
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.CompilerConfigurationKey
@@ -11,8 +11,7 @@ internal val GENERATED_DIR_KEY = CompilerConfigurationKey<String>("com.dbflow5.c
 internal val MODE_KEY = CompilerConfigurationKey<String>("com.dbflow5.compiler.mode")
 
 @OptIn(ExperimentalCompilerApi::class)
-class DBFlowCommandLineProcessor : CommandLineProcessor {
-    override val pluginId: String = PLUGIN_ID
+class DBFlowCommandLineProcessor : DevKitCLP {
 
     override val pluginOptions: Collection<AbstractCliOption> = listOf(
         CliOption(

@@ -7,6 +7,10 @@ pluginManagement {
     }
 }
 
+plugins {
+    kotlin("compiler.plugin.devkit") version "0.2.3"
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {

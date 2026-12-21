@@ -15,7 +15,7 @@ kotlin {
     android {
         namespace = "com.dbflow5.test"
         compileSdk = Versions.TargetSdk
-        minSdk = Versions.MinSdkRX
+        minSdk = Versions.TestMinSdk
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
@@ -76,7 +76,6 @@ kotlin {
             implementation(libs.androidx.rules)
             implementation(libs.androidx.core.testing)
             implementation(libs.androidx.junit)
-            implementation(libs.javax.annotation)
             implementation(libs.mockito.kotlin)
             implementation(libs.mockito.core)
             implementation(libs.mockito.android)
@@ -89,7 +88,6 @@ kotlin {
             implementation(libs.androidx.rules)
             implementation(libs.androidx.core.testing)
             implementation(libs.androidx.junit)
-            implementation(libs.javax.annotation)
             implementation(libs.mockito.kotlin)
             implementation(libs.mockito.core)
             implementation(libs.mockito.android)
