@@ -310,7 +310,7 @@ private fun compile(
         "Gradle must provide the compiler test classpath"
     }.split(File.pathSeparator).map(::File).filter(File::exists) + classpaths
     val args = buildList {
-        addAll(listOf("-no-stdlib", "-no-reflect", "-jvm-target", "17"))
+        addAll(listOf("-no-stdlib", "-no-reflect", "-jvm-target", Runtime.version().feature().toString()))
         addAll(listOf("-classpath", classpath.distinct().joinToString(File.pathSeparator)))
         addAll(listOf("-d", output.absolutePath))
         if (applyPlugin) {
