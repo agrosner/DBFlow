@@ -7,12 +7,8 @@ import kotlin.jvm.JvmName
 
 fun String?.isNotNullOrEmpty(): Boolean = !isNullOrEmpty()
 
-fun StringBuilder.appendQuotedIfNeeded(string: String?) = apply {
-    if (string == "*")
-        return append(string)
-
-    append(string.quoteIfNeeded())
-    return this
+fun StringBuilder.appendQuotedIfNeeded(string: String?): StringBuilder = apply {
+    append(if (string == "*") string else string.quoteIfNeeded())
 }
 
 private val QUOTE = '`'

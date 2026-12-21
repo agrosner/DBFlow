@@ -60,6 +60,12 @@ kotlin {
     }
 }
 
+// DevKit 0.2.3 computes its dependency index from expanded JARs in a provider.
+// Preserve task ordering for DBFlow's project dependencies on clean builds.
+tasks.named("writeJarIndex") {
+    dependsOn(configurations.named("includedDependencies"))
+}
+
 // Exercise the same packaged DevKit entry points that consumers use.
 val compilerTarget = kotlin.targets.withType<DevKitTarget>().single { it.publishable }
 val compilerJar = tasks.named<Jar>(compilerTarget.artifactsTaskName)

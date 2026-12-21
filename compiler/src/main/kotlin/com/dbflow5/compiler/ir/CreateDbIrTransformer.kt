@@ -2,6 +2,7 @@ package com.dbflow5.compiler.ir
 
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
+import org.jetbrains.kotlin.cli.common.messages.MessageCollector
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.declarations.IrClass
@@ -45,6 +46,7 @@ private const val ANDROID_CONTEXT = "android.content.Context"
 @OptIn(UnsafeDuringIrConstructionAPI::class)
 internal class CreateDbIrTransformer(
     private val pluginContext: IrPluginContext,
+    private val messageCollector: MessageCollector,
 ) {
 
     fun transform(element: IrElement) {
@@ -69,7 +71,7 @@ internal class CreateDbIrTransformer(
 
         val databaseClass = expression.databaseClass()
         if (databaseClass == null) {
-            pluginContext.messageCollector.report(
+            messageCollector.report(
                 CompilerMessageSeverity.ERROR,
                 "createDB requires a concrete @Database type argument.",
             )
@@ -79,7 +81,7 @@ internal class CreateDbIrTransformer(
         val generatedId = databaseClass.generatedDatabaseClassId()
         val generatedClass = pluginContext.referenceClass(generatedId)
         if (generatedClass == null) {
-            pluginContext.messageCollector.report(
+            messageCollector.report(
                 CompilerMessageSeverity.ERROR,
                 "Generated ${generatedId.asFqNameString()} was not on the compilation classpath. " +
                     "Compile DBFlow generated sources with this compilation, then call createDB.",
@@ -91,7 +93,7 @@ internal class CreateDbIrTransformer(
             .filterIsInstance<IrClass>()
             .firstOrNull { it.kind == ClassKind.OBJECT && it.name.asString() == "Companion" }
         if (companion == null) {
-            pluginContext.messageCollector.report(
+            messageCollector.report(
                 CompilerMessageSeverity.ERROR,
                 "${generatedId.asFqNameString()} is missing a companion create() factory.",
             )
@@ -115,7 +117,7 @@ internal class CreateDbIrTransformer(
             }?.symbol
 
         if (createSymbol == null) {
-            pluginContext.messageCollector.report(
+            messageCollector.report(
                 CompilerMessageSeverity.ERROR,
                 "Could not find ${generatedId.asFqNameString()}.create(platformSettings, settings).",
             )
@@ -124,7 +126,7 @@ internal class CreateDbIrTransformer(
 
         val platformArg = expression.platformSettingsArgument()
         if (platformArg == null) {
-            pluginContext.messageCollector.report(
+            messageCollector.report(
                 CompilerMessageSeverity.ERROR,
                 "createDB could not build DBPlatformSettings for this overload.",
             )

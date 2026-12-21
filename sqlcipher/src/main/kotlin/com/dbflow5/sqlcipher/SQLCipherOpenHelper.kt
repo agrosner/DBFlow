@@ -57,7 +57,7 @@ class SQLCipherOpenHelper(
     private var openedDatabase: SQLCipherDatabaseConnection? = null
 
     override val database: SQLCipherDatabaseConnection by databaseProperty {
-        SQLCipherDatabaseConnection.from(getWritableDatabase(), generatedDatabase)
+        SQLCipherDatabaseConnection.from(writableDatabase as SQLiteDatabase, generatedDatabase)
             .also { openedDatabase = it }
     }
 

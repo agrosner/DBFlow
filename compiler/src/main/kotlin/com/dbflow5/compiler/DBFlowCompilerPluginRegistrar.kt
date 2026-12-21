@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitComponentRegistrar
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrarAdapter
 
 /**
@@ -23,6 +24,7 @@ class DBFlowCompilerPluginRegistrar : DevKitComponentRegistrar {
         IrGenerationExtension.registerExtension(
             DBFlowIrGenerationExtension(
                 generatedDir = generatedDir,
+                messageCollector = configuration.messageCollector,
                 generateOnly = generateOnly,
             )
         )

@@ -7,6 +7,7 @@ import com.grosner.dbflow5.codegen.kotlin.writer.ObjectWriter
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
+import org.jetbrains.kotlin.cli.common.messages.MessageCollector
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.declarations.IrDeclaration
@@ -17,6 +18,7 @@ import java.io.File
 
 internal class DBFlowIrGenerationExtension(
     private val generatedDir: String?,
+    private val messageCollector: MessageCollector,
     /**
      * Generation-only compilations discard their class output, so the createDB
      * rewrite (which needs the not-yet-compiled generated database class) is
@@ -27,7 +29,7 @@ internal class DBFlowIrGenerationExtension(
 
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         if (!generateOnly) {
-            CreateDbIrTransformer(pluginContext).transform(moduleFragment)
+            CreateDbIrTransformer(pluginContext, messageCollector).transform(moduleFragment)
         }
 
         val classes = collectDbFlowClasses(moduleFragment)
@@ -70,7 +72,7 @@ internal class DBFlowIrGenerationExtension(
             }
             if (skipWriter || models.isEmpty()) return
         } catch (exception: ValidationException) {
-            pluginContext.messageCollector.report(
+            messageCollector.report(
                 CompilerMessageSeverity.ERROR,
                 exception.message ?: exception.toString(),
             )
