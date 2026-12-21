@@ -1,7 +1,10 @@
+@file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.testing.Test
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitTarget
+import org.jetbrains.kotlin.gradle.targets.wasm.d8.D8EnvSpec
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
@@ -11,12 +14,22 @@ plugins {
 group = "com.dbflow5"
 version = "5.0.0-alpha2"
 
+configureJdk("kotlin.ExperimentalStdlibApi")
+
+// DBFlow only runs JVM compiler tests. The DevKit wires D8 into all versioned
+// tests; disabling its unused download preserves FAIL_ON_PROJECT_REPOS.
+extensions.configure<D8EnvSpec> {
+    download.set(false)
+}
+
 pluginDevKit {
     pluginId = "com.dbflow5.compiler"
     componentRegistrar = "com.dbflow5.compiler.DBFlowCompilerPluginRegistrar"
     commandLineProcessor = "com.dbflow5.compiler.DBFlowCommandLineProcessor"
     testAgainst(libs.versions.kotlin.get())
-    companionLibrary(":lib")
+    // The runtime has no JS/Wasm variants. The hand-written JVM tests get it
+    // via commonTest dependencies rather than the DevKit all-platform companion
+    // library configuration.
     // Start with the version used to build the runtime; additional versions require
     // compiler API and runtime metadata compatibility tests.
     // The existing integration tests are hand-written rather than generated.
@@ -28,7 +41,6 @@ kotlin {
         commonMain {
             kotlin.srcDir("src/main/kotlin")
             resources.srcDir("src/main/resources")
-            languageSettings.optIn("kotlin.ExperimentalStdlibApi")
             dependencies {
                 implementation(project(":core"))
                 implementation(project(":shared-model"))
@@ -49,7 +61,7 @@ kotlin {
 }
 
 // Exercise the same packaged DevKit entry points that consumers use.
-val compilerTarget = kotlin.targets.withType<DevKitTarget>().single()
+val compilerTarget = kotlin.targets.withType<DevKitTarget>().single { it.publishable }
 val compilerJar = tasks.named<Jar>(compilerTarget.artifactsTaskName)
 tasks.withType<Test>().configureEach {
     val jar = compilerJar.flatMap { it.archiveFile }

@@ -109,7 +109,7 @@ class DBFlowGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
     ): org.gradle.api.tasks.TaskProvider<JavaExec> {
         // Reuse the consumer KGP's compiler classpath, so code generation runs with
         // the same compiler version as regular compilation.
-        val runnerClasspath = configurations.named("kotlinCompilerClasspath")
+        val runnerClasspath = configurations.named("kotlinBuildToolsApiClasspath")
         val compilerPlugin = configurations.create("dbflowCompilerPlugin") {
             isCanBeConsumed = false
             // The DevKit packages dependencies and all supported compiler versions in
