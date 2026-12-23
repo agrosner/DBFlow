@@ -1,0 +1,127 @@
+name: Stage release on Maven Central
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Version in gradle.properties (non-SNAPSHOT)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-central-release
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    # Protect the release environment and restrict it to master in GitHub settings.
+    if: github.ref == 'refs/heads/master'
+    runs-on: xcode-27
+    environment: maven-central
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify release coordinates
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          group="$(sed -n 's/^group=//p' gradle.properties)"
+          [[ "$version" == "$RELEASE_VERSION" ]]
+          [[ "$version" =~ ^[a-zA-Z0-9_.-]+$ && "$version" != *-SNAPSHOT ]]
+          [[ "$group" == "com.dbflow5" ]]
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.4.1'
+      - name: Run versioned compiler and JVM tests
+        run: ./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Publish signed artifacts to the local staging repository
+        env:
+          DBFLOW_SIGNING_KEY: ${{ secrets.DBFLOW_SIGNING_KEY }}
+          DBFLOW_SIGNING_PASSWORD: ${{ secrets.DBFLOW_SIGNING_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${DBFLOW_SIGNING_KEY:?Configure the signing key in the maven-central environment}"
+          rm -rf build/maven-repository
+          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Validate and create the release bundle
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          python3 scripts/central_bundle.py --repository build/maven-repository \
+            --output build/central-bundle.zip --version "$RELEASE_VERSION"
+      - name: Verify the staged release with Maven consumers
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for kotlin in 2.4.0 2.4.10 2.4.20 2.4.21 2.5.0; do
+            gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
+              -PkotlinVersion="$kotlin" -PdbflowVersion="$RELEASE_VERSION" \
+              -PdbflowRepository="$PWD/build/maven-repository"
+          done
+          ./gradlew -p integration-tests/published-native-consumer compileKotlinIosArm64 compileKotlinIosSimulatorArm64 macosArm64Test \
+            --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
+            -PkotlinVersion=2.5.0 -PdbflowVersion="$RELEASE_VERSION" \
+            -PdbflowRepository="$PWD/build/maven-repository"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/central-bundle.zip
+          archive: false
+          if-no-files-found: error
+      - name: Upload for Central Portal validation (manual release)
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CENTRAL_USERNAME:?Configure the Central Portal token username}"
+          : "${CENTRAL_PASSWORD:?Configure the Central Portal token password}"
+          token="$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 | tr -d '\n')"
+          echo "::add-mask::$token"
+          api="https://central.sonatype.com/api/v1/publisher"
+          deployment="$(curl --fail-with-body --silent --show-error --max-time 600 \
+            --request POST --header "Authorization: Bearer $token" \
+            --form "bundle=@build/central-bundle.zip;type=application/octet-stream" \
+            "$api/upload?name=DBFlow-$RELEASE_VERSION&publishingType=USER_MANAGED")"
+          [[ "$deployment" =~ ^[0-9a-fA-F-]{36}$ ]]
+          echo "Deployment ID: $deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "Review and publish at https://central.sonatype.com/publishing/deployments" >> "$GITHUB_STEP_SUMMARY"
+          for attempt in {1..60}; do
+            result="$(curl --fail-with-body --silent --show-error --max-time 30 \
+              --request POST --header "Authorization: Bearer $token" "$api/status?id=$deployment")"
+            state="$(jq -r '.deploymentState' <<< "$result")"
+            case "$state" in
+              VALIDATED)
+                echo "Bundle validated; awaiting explicit publication in Central Portal."
+                exit 0
+                ;;
+              FAILED)
+                jq '.errors' <<< "$result"
+                exit 1
+                ;;
+              PENDING|VALIDATING) sleep 10 ;;
+              *) echo "Unexpected deployment status: $state"; exit 1 ;;
+            esac
+          done
+          echo "Central validation still pending; inspect deployment $deployment in the Portal."
+          exit 1

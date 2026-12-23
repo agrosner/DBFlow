@@ -71,7 +71,11 @@ compiler plugin, the generated-sources directory on `commonMain`, `-lsqlite3`
 linker opts for native binaries, and a `dbflowGenerate` task that keeps
 generated code in sync with your models.
 
-Until the plugin is on Maven Central, use a [composite build](usage2/including-in-project.md#from-this-repository) of this repo.
+The [Maven Central release workflow](usage2/publishing.md#maven-central-release-process)
+stages a signed deployment for maintainer approval. Once a version is published,
+include `mavenCentral()` in both the plugin and dependency repositories. Until
+then, use a [composite build](usage2/including-in-project.md#from-this-repository)
+of this repo.
 
 ## Contribute
 

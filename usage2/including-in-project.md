@@ -23,7 +23,7 @@ dbflow = { id = "com.dbflow5", version.ref = "dbflow" }
 
 ## Settings
 
-Use `pluginManagement` and `dependencyResolutionManagement`. Do not declare repositories in `allprojects`.
+Use `pluginManagement` and `dependencyResolutionManagement`. Do not declare repositories in `allprojects`. Once the requested DBFlow version is [published to Maven Central](publishing.md#maven-central-release-process), these repositories are sufficient:
 
 ```kotlin
 // settings.gradle.kts
@@ -32,7 +32,6 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
-        maven("https://jitpack.io")
     }
 }
 
@@ -41,12 +40,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io")
     }
 }
 ```
 
-JitPack module coordinates use `com.github.agrosner.DBFlow` if `com.dbflow5` is not resolved from your repository.
+Until a release is available on Maven Central, use the [composite build](#from-this-repository) or the [staged Maven repository](publishing.md#stage-locally).
 
 ## Module build
 

@@ -47,7 +47,24 @@ jobs:
           gradle-version: '9.4.1'
       # Publish only to a workspace Maven repository; the workflow never uploads
       # to a public package registry and requires no publication credentials.
-      - run: ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Stage and sign the publication with an ephemeral CI key
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          export DBFLOW_SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" \
+            --quick-generate-key "DBFlow CI <dbflow-ci@example.invalid>" rsa2048 sign 1d
+          export DBFLOW_SIGNING_KEY="$(gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" --armor --export-secret-keys)"
+          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Verify Maven Central bundle
+        shell: bash
+        run: |
+          python3 -m unittest discover -s scripts
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          python3 scripts/central_bundle.py --repository build/maven-repository \
+            --output build/central-test-bundle.zip --version "$version"
       - name: Verify Kotlin archives
         shell: bash
         run: |
