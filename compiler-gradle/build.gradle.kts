@@ -17,7 +17,7 @@ version = providers.gradleProperty("version").orElse(rootProperties.getProperty(
 gradlePlugin {
     plugins {
         create("dbflow") {
-            id = "com.dbflow5"
+            id = "io.github.agrosner.dbflow5"
             implementationClass = "com.dbflow5.gradle.DBFlowGradlePlugin"
         }
     }

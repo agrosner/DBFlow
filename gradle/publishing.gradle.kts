@@ -12,26 +12,29 @@ val defaultRepository = if (rootProject.name == "dbflow-compiler-gradle") {
 }
 val repositoryUrl = providers.gradleProperty("dbflow.publishRepositoryUrl")
 
-val documentationJar = tasks.register<Jar>("publicationDocumentationJar") {
-    archiveClassifier.set("javadoc")
-    val repoRoot = if (rootProject.name == "dbflow-compiler-gradle") {
-        rootProject.projectDir.parentFile
-    } else {
-        rootProject.projectDir
-    }
-    from(repoRoot.resolve("README.md"))
-    from(repoRoot.resolve("LICENSE"))
-    from(repoRoot.resolve("usage2")) { into("docs") }
+val repoRoot = if (rootProject.name == "dbflow-compiler-gradle") {
+    rootProject.projectDir.parentFile
+} else {
+    rootProject.projectDir
 }
 
 extensions.configure<PublishingExtension> {
     repositories {
         maven {
             name = "Dbflow"
-            url = uri(repositoryUrl.orElse(defaultRepository.toURI().toString()).get())
+            val targetUrl = repositoryUrl.orElse(defaultRepository.toURI().toString()).get()
+            url = uri(targetUrl)
             if (repositoryUrl.isPresent) {
                 val username = providers.environmentVariable("DBFLOW_MAVEN_USERNAME").orNull
                 val password = providers.environmentVariable("DBFLOW_MAVEN_PASSWORD").orNull
+                if (targetUrl.trimEnd('/') == "https://central.sonatype.com/repository/maven-snapshots") {
+                    require(project.version.toString().endsWith("-SNAPSHOT")) {
+                        "Central's snapshot repository requires a -SNAPSHOT version."
+                    }
+                    require(!username.isNullOrBlank() && !password.isNullOrBlank()) {
+                        "Set DBFLOW_MAVEN_USERNAME and DBFLOW_MAVEN_PASSWORD securely before publishing snapshots."
+                    }
+                }
                 if (username != null && password != null) {
                     credentials {
                         this.username = username
@@ -66,7 +69,19 @@ extensions.configure<PublishingExtension> {
             }
         }
         // Gradle plugin markers are POM-only, and do not need classifiers.
-        if (!name.endsWith("PluginMarkerMaven")) artifact(documentationJar)
+        if (!name.endsWith("PluginMarkerMaven")) {
+            // Every publication must own a distinct archive and .asc output.
+            // Sharing one jar causes Gradle signing tasks to overwrite each other.
+            val publicationName = name
+            val documentationJar = tasks.register<Jar>("${publicationName}PublicationDocumentationJar") {
+                archiveBaseName.set("${project.name}-$publicationName")
+                archiveClassifier.set("javadoc")
+                from(repoRoot.resolve("README.md"))
+                from(repoRoot.resolve("LICENSE"))
+                from(repoRoot.resolve("usage2")) { into("docs") }
+            }
+            artifact(documentationJar)
+        }
     }
 }
 

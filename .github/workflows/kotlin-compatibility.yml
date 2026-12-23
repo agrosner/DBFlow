@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           for module in core lib; do
-            archive="$(find "build/maven-repository/com/dbflow5/$module" -name '*.kar' -size +0c -print -quit)"
+            archive="$(find "build/maven-repository/io/github/agrosner/dbflow5/$module" -name '*.kar' -size +0c -print -quit)"
             test -n "$archive"
             echo "Published $archive"
           done

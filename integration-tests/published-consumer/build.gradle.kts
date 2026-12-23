@@ -1,6 +1,6 @@
 plugins {
     kotlin("jvm")
-    id("com.dbflow5")
+    id("io.github.agrosner.dbflow5")
 }
 
 dependencies {

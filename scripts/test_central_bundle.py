@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from central_bundle import make_bundle, REQUIRED_MODULES
 
 
-GROUP, VERSION = "com.dbflow5", "5.0.0-alpha2"
+GROUP, VERSION = "io.github.agrosner.dbflow5", "5.0.0-alpha2"
 MARKER = f"{GROUP}.gradle.plugin"
 
 
@@ -18,7 +18,7 @@ class BundleTest(unittest.TestCase):
         self.repo = Path(self.temp.name) / "repository"
         self.output = Path(self.temp.name) / "bundle.zip"
         for module in REQUIRED_MODULES | {MARKER}:
-            directory = self.repo / "com/dbflow5" / module / VERSION
+            directory = self.repo / "io/github/agrosner/dbflow5" / module / VERSION
             directory.mkdir(parents=True)
             stem = f"{module}-{VERSION}"
             pom = f"""<project xmlns="http://maven.apache.org/POM/4.0.0">
@@ -45,7 +45,7 @@ class BundleTest(unittest.TestCase):
         path.with_name(path.name + ".sha256").write_text("fixture checksum")
 
     def path(self, module, suffix):
-        return self.repo / "com/dbflow5" / module / VERSION / f"{module}-{VERSION}{suffix}"
+        return self.repo / "io/github/agrosner/dbflow5" / module / VERSION / f"{module}-{VERSION}{suffix}"
 
     def bundle(self):
         return make_bundle(self.repo, self.output, GROUP, VERSION)

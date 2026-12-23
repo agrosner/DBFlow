@@ -10,7 +10,7 @@ pluginManagement {
     }
     plugins {
         kotlin("jvm") version kotlinVersion
-        id("com.dbflow5") version dbflowVersion
+        id("io.github.agrosner.dbflow5") version dbflowVersion
     }
 }
 dependencyResolutionManagement {

@@ -1,6 +1,6 @@
 # Publishing DBFlow
 
-DBFlow publishes standard Maven coordinates under `com.dbflow5` using Gradle's
+DBFlow publishes standard Maven coordinates under `io.github.agrosner.dbflow5` using Gradle's
 `maven-publish` plugin. Build the complete distribution on a macOS host with the
 Android SDK, a JDK 17 or newer, and Xcode for Apple targets. Use one host to
 avoid duplicate root publications.
@@ -50,18 +50,17 @@ To publish to a Maven-compatible release or staging URL, pass
 umbrella task. For an authenticated repository set `DBFLOW_MAVEN_USERNAME`
 and `DBFLOW_MAVEN_PASSWORD` in the environment; for signing set
 `DBFLOW_SIGNING_KEY` (ASCII-armored PGP private key) and
-`DBFLOW_SIGNING_PASSWORD`. Do not commit credentials. Maven Central uses the separate release process below rather than a Maven
-repository upload URL. A local publication alone does not release anything.
+`DBFLOW_SIGNING_PASSWORD`. Do not commit credentials. Maven Central releases use the separate release
+process below rather than a Maven repository upload URL. A local publication alone does not release anything.
 
 ## Maven Central release process
 
-DBFlow's Maven group and Gradle plugin marker use `com.dbflow5`. Before the
-first release, verify this namespace in the
-[Central Portal](https://central.sonatype.com/) (you must own the corresponding
-domain or already have a verified namespace). If unavailable, the maintainer's
-preferred fallback is `com.agrosner.dbflow5`; verify ownership of that namespace
-before migrating **both** the artifact group and Gradle plugin ID. Do not publish
-under unverified coordinates.
+DBFlow's Maven group and Gradle plugin marker use `io.github.agrosner.dbflow5`,
+under the `io.github.agrosner` Central namespace. Before the first release,
+verify this namespace in the [Central Portal](https://central.sonatype.com/)
+by creating the temporary public GitHub repository specified by the verification
+challenge. Do not publish under unverified coordinates. Kotlin source packages
+and the internal compiler plugin ID remain unchanged.
 
 1. Generate a Central Portal user token (separate from your login password).
 2. Generate a PGP signing key, and distribute the public key to a public key
@@ -102,8 +101,106 @@ if not using CI. It contains POMs, sources, documentation, Kotlin archives,
 platform artifacts, signatures and checksums, but not mutable repository metadata.
 
 After the deployment is **PUBLISHED**, consumers can use `mavenCentral()` in
-both settings repository blocks and apply plugin `com.dbflow5` at the published
+both settings repository blocks and apply plugin `io.github.agrosner.dbflow5` at the published
 version. No JitPack repository or local composite build is needed.
+
+## Snapshot publishing
+
+Snapshots are mutable development builds, not releases. Sonatype currently
+retains them for 90 days and does not run release validation. To enable them,
+open [Central Portal Namespaces](https://central.sonatype.com/publishing/namespaces),
+find the verified `io.github.agrosner` namespace, choose **Enable SNAPSHOTs**
+from its menu, and confirm. See [Central Portal's snapshot documentation](https://central.sonatype.org/publish/publish-portal-snapshots/).
+
+Use a version ending in `-SNAPSHOT` (for example, `5.0.0-alpha3-SNAPSHOT`).
+Unlike immutable releases, snapshots are deployed directly with Gradle's
+`maven-publish` plugin rather than uploaded as a release bundle.
+
+On macOS, with the same JDK, Android SDK and Xcode requirements as a release:
+
+1. Load the Central Portal **user token** username/password securely into the
+   `DBFLOW_MAVEN_USERNAME` and `DBFLOW_MAVEN_PASSWORD` environment variables
+   (for CI, map the existing `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` secrets
+   to these variables). Never place their values in the repository, shell
+   history, workflow source, or logs.
+2. Run the compiler and runtime tests. Stage locally and verify the snapshot
+   consumers before uploading:
+
+```bash
+./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache
+
+./gradlew publishDbflow --no-configuration-cache \
+  -Pversion=5.0.0-alpha3-SNAPSHOT
+
+gradle -p integration-tests/published-consumer clean test \
+  -PkotlinVersion=2.5.0 -PdbflowVersion=5.0.0-alpha3-SNAPSHOT \
+  -PdbflowRepository="$PWD/build/maven-repository"
+```
+
+   The standalone consumer must resolve from the staged repository, not a
+   local composite build. Use a compatible Gradle installation (9.4.1).
+
+3. Publish the same version from the same checkout to the official Central
+   snapshot endpoint. PGP signing is optional for snapshots; the same signing
+   environment variables can be used.
+
+```bash
+./gradlew publishDbflow --no-configuration-cache \
+  -Pversion=5.0.0-alpha3-SNAPSHOT \
+  -Pdbflow.publishRepositoryUrl=https://central.sonatype.com/repository/maven-snapshots/
+```
+
+Gradle rejects a non-snapshot version or missing token variables when targeting
+this endpoint. Do not use debug logging or shell tracing while publishing.
+
+The `publishDbflow` task includes the Gradle plugin marker and its
+implementation, the compiler, the runtime, and every platform publication.
+It uses the same version in the included Gradle plugin build. Do not run the
+release ZIP validator or upload a release bundle for a snapshot.
+
+### Consuming snapshots
+
+In your consumer's `settings.gradle.kts`, add a restricted snapshot repository
+to **both** repository blocks. The plugin marker and all DBFlow module
+coordinates are under the same group:
+
+```kotlin
+pluginManagement {
+    repositories {
+        maven {
+            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent { snapshotsOnly() }
+            content { includeGroup("io.github.agrosner.dbflow5") }
+        }
+        gradlePluginPortal()
+        mavenCentral()
+        google()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent { snapshotsOnly() }
+            content { includeGroup("io.github.agrosner.dbflow5") }
+        }
+        mavenCentral()
+        google()
+    }
+}
+```
+
+Then apply the Gradle plugin at the exact snapshot version:
+
+```kotlin
+plugins {
+    id("io.github.agrosner.dbflow5") version "5.0.0-alpha3-SNAPSHOT"
+}
+```
+
+The plugin automatically adds the matching runtime. Use
+`./gradlew --refresh-dependencies` to re-resolve updated snapshot builds when
+necessary. Do not use snapshot dependencies for reproducible production releases.
 
 ## Compatibility testing
 

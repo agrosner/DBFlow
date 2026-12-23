@@ -105,7 +105,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--group", default="com.dbflow5")
+    parser.add_argument("--group", default="io.github.agrosner.dbflow5")
     parser.add_argument("--version", required=True)
     args = parser.parse_args()
     try:

@@ -11,14 +11,14 @@ The compiler plugin uses the [Kotlin Compiler Plugin DevKit](https://github.com/
 dbflow = "5.0.0-alpha2"
 
 [libraries]
-# Optional extras only; the plugin adds com.dbflow5:lib itself.
-dbflow-sqlcipher = { module = "com.dbflow5:sqlcipher", version.ref = "dbflow" }
-dbflow-livedata = { module = "com.dbflow5:livedata", version.ref = "dbflow" }
-dbflow-paging = { module = "com.dbflow5:paging", version.ref = "dbflow" }
-dbflow-reactive-streams = { module = "com.dbflow5:reactive-streams", version.ref = "dbflow" }
+# Optional extras only; the plugin adds io.github.agrosner.dbflow5:lib itself.
+dbflow-sqlcipher = { module = "io.github.agrosner.dbflow5:sqlcipher", version.ref = "dbflow" }
+dbflow-livedata = { module = "io.github.agrosner.dbflow5:livedata", version.ref = "dbflow" }
+dbflow-paging = { module = "io.github.agrosner.dbflow5:paging", version.ref = "dbflow" }
+dbflow-reactive-streams = { module = "io.github.agrosner.dbflow5:reactive-streams", version.ref = "dbflow" }
 
 [plugins]
-dbflow = { id = "com.dbflow5", version.ref = "dbflow" }
+dbflow = { id = "io.github.agrosner.dbflow5", version.ref = "dbflow" }
 ```
 
 ## Settings
@@ -44,7 +44,7 @@ dependencyResolutionManagement {
 }
 ```
 
-Until a release is available on Maven Central, use the [composite build](#from-this-repository) or the [staged Maven repository](publishing.md#stage-locally).
+Until a release is available on Maven Central, use the [composite build](#from-this-repository) or the [staged Maven repository](publishing.md#stage-locally). For development builds, see [consuming snapshots](publishing.md#consuming-snapshots).
 
 ## Module build
 
@@ -62,9 +62,9 @@ kotlin {
 }
 ```
 
-That is the whole setup. Applying `com.dbflow5` configures:
+That is the whole setup. Applying `io.github.agrosner.dbflow5` configures:
 
-- the `com.dbflow5:lib` dependency on `commonMain` (or `main` for single-target
+- the `io.github.agrosner.dbflow5:lib` dependency on `commonMain` (or `main` for single-target
   JVM/Android projects)
 - the DBFlow compiler plugin on every Kotlin compilation
 - `build/generated/dbflow/commonMain/kotlin` as a `commonMain` source directory
@@ -99,19 +99,19 @@ Practical notes:
    so native-only projects need `commonMain` dependencies that also publish a
    JVM variant (most multiplatform libraries do).
 
-Do not use KSP or KAPT for DBFlow. Codegen is only through the `com.dbflow5` compiler plugin.
+Do not use KSP or KAPT for DBFlow. Codegen is only through the DBFlow compiler plugin (`com.dbflow5.compiler`).
 
 ## Artifacts
 
 | Coordinate | Use |
 | --- | --- |
-| plugin `com.dbflow5` | The only thing you apply; wires everything below |
-| `com.dbflow5:lib` | Runtime (includes `core` and coroutines); added by the plugin |
-| `com.dbflow5:compiler` | Compiler plugin JAR; added by the plugin |
-| `com.dbflow5:sqlcipher` | Encrypted Android helper |
-| `com.dbflow5:livedata` | `toLiveData()` |
-| `com.dbflow5:paging` | `toDataSourceFactory()` |
-| `com.dbflow5:reactive-streams` | RxJava 3 |
+| plugin `io.github.agrosner.dbflow5` | The only thing you apply; wires everything below |
+| `io.github.agrosner.dbflow5:lib` | Runtime (includes `core` and coroutines); added by the plugin |
+| `io.github.agrosner.dbflow5:compiler` | Compiler plugin JAR; added by the plugin |
+| `io.github.agrosner.dbflow5:sqlcipher` | Encrypted Android helper |
+| `io.github.agrosner.dbflow5:livedata` | `toLiveData()` |
+| `io.github.agrosner.dbflow5:paging` | `toDataSourceFactory()` |
+| `io.github.agrosner.dbflow5:reactive-streams` | RxJava 3 |
 
 `org.gradle.isolated-projects` is currently incompatible with the plugin.
 
@@ -127,15 +127,15 @@ pluginManagement {
 
 includeBuild("../DBFlow") {
     dependencySubstitution {
-        substitute(module("com.dbflow5:lib")).using(project(":lib"))
-        substitute(module("com.dbflow5:compiler")).using(project(":compiler"))
+        substitute(module("io.github.agrosner.dbflow5:lib")).using(project(":lib"))
+        substitute(module("io.github.agrosner.dbflow5:compiler")).using(project(":compiler"))
     }
 }
 ```
 
 ```kotlin
 plugins {
-    id("com.dbflow5")
+    id("io.github.agrosner.dbflow5")
 }
 ```
 
@@ -145,8 +145,8 @@ the coordinates the plugin adds with the local projects instead:
 ```kotlin
 configurations.configureEach {
     resolutionStrategy.dependencySubstitution {
-        substitute(module("com.dbflow5:lib")).using(project(":lib"))
-        substitute(module("com.dbflow5:compiler")).using(project(":compiler"))
+        substitute(module("io.github.agrosner.dbflow5:lib")).using(project(":lib"))
+        substitute(module("io.github.agrosner.dbflow5:compiler")).using(project(":compiler"))
     }
 }
 ```
