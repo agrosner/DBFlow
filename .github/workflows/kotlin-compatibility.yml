@@ -1,0 +1,94 @@
+name: Kotlin compatibility and publication
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compiler-and-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+
+  publication:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.4.1'
+      # Publish only to a workspace Maven repository; the workflow never uploads
+      # to a public package registry and requires no publication credentials.
+      - name: Stage and sign the publication with an ephemeral CI key
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$(mktemp -d)"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          export DBFLOW_SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" \
+            --quick-generate-key "DBFlow CI <dbflow-ci@example.invalid>" rsa2048 sign 1d
+          export DBFLOW_SIGNING_KEY="$(gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" --armor --export-secret-keys)"
+          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Verify Maven Central bundle
+        shell: bash
+        run: |
+          python3 -m unittest discover -s scripts
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          python3 scripts/central_bundle.py --repository build/maven-repository \
+            --output build/central-test-bundle.zip --version "$version"
+      - name: Verify Kotlin archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          for module in core lib; do
+            archive="$(find "build/maven-repository/io/github/agrosner/dbflow5/$module" -name '*.kar' -size +0c -print -quit)"
+            test -n "$archive"
+            echo "Published $archive"
+          done
+      - name: Test published plugin and runtime with supported consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          for kotlin in 2.4.0 2.4.10 2.4.20 2.4.21 2.5.0; do
+            gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
+              -PkotlinVersion="$kotlin" -PdbflowVersion="$version" \
+              -PdbflowRepository="$PWD/build/maven-repository"
+          done
+      - name: Compile published Apple variants and run the macOS consumer
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          ./gradlew -p integration-tests/published-native-consumer compileKotlinIosArm64 compileKotlinIosSimulatorArm64 macosArm64Test \
+            --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
+            -PkotlinVersion=2.5.0 -PdbflowVersion="$version" \
+            -PdbflowRepository="$PWD/build/maven-repository"

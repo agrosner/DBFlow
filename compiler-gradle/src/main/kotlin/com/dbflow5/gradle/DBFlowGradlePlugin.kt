@@ -22,7 +22,7 @@ import java.io.File
  * declare by hand:
  *
  * - the compiler plugin classpath ([getPluginArtifact])
- * - the `com.dbflow5:lib` runtime dependency on `commonMain`/`main`
+ * - the `io.github.agrosner.dbflow5:lib` runtime dependency on `commonMain`/`main`
  * - the generated-sources directory on `commonMain` (KMP) or `main` (single target)
  * - `-lsqlite3` linker opts for Kotlin/Native binaries
  * - a `dbflowGenerate` task plus ordering so generated sources exist before any

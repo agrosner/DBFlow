@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.fir.declarations.FirDeclarationOrigin
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.declarations.hasAnnotationSafe
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
+import com.dbflow5.compiler.dbflowClassId
 import org.jetbrains.kotlin.fir.expressions.FirGetClassCall
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.expressions.FirResolvedQualifier
@@ -246,7 +247,7 @@ private fun FirAnnotation?.hasCustomTypeConverter(): Boolean {
 
 private fun org.jetbrains.kotlin.fir.expressions.FirExpression.typeConverterClassId(): ClassId? =
     when (this) {
-        is FirGetClassCall -> (argument as? FirResolvedQualifier)?.qualifierSymbol?.classId
-        is FirResolvedQualifier -> qualifierSymbol?.classId
+        is FirGetClassCall -> (argument as? FirResolvedQualifier)?.dbflowClassId()
+        is FirResolvedQualifier -> dbflowClassId()
         else -> null
     }

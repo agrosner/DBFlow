@@ -4,15 +4,14 @@ import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.testing.Test
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitTarget
+import org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc
 import org.jetbrains.kotlin.gradle.targets.wasm.d8.D8EnvSpec
 
 plugins {
+    `maven-publish`
     id("org.jetbrains.kotlin.multiplatform")
     pluginDevKit("compiler-plugin")
 }
-
-group = "com.dbflow5"
-version = "5.0.0-alpha2"
 
 configureJdk("kotlin.ExperimentalStdlibApi")
 
@@ -26,12 +25,17 @@ pluginDevKit {
     pluginId = "com.dbflow5.compiler"
     componentRegistrar = "com.dbflow5.compiler.DBFlowCompilerPluginRegistrar"
     commandLineProcessor = "com.dbflow5.compiler.DBFlowCommandLineProcessor"
-    testAgainst(libs.versions.kotlin.get())
+    cliVersions(
+        min = libs.versions.kotlinMin.get(),
+        max = libs.versions.kotlin.get(),
+        betaAndRc = BetaAndRc.NONE,
+    )
+    versionHierarchy {
+        split("2.4.20")
+    }
     // The runtime has no JS/Wasm variants. The hand-written JVM tests get it
     // via commonTest dependencies rather than the DevKit all-platform companion
     // library configuration.
-    // Start with the version used to build the runtime; additional versions require
-    // compiler API and runtime metadata compatibility tests.
     // The existing integration tests are hand-written rather than generated.
     generateTestsEnabled = false
 }

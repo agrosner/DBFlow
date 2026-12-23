@@ -2,6 +2,9 @@
 android = "9.5.3"
 appcompat = "1.8.0"
 kotlin = "2.5.0"
+# Oldest stable compiler and JVM language/API level tested by DBFlow.
+kotlinMin = "2.4.0"
+kotlinLanguage = "2.4"
 kotlinpoet = "2.5.0"
 koin = "4.2.2"
 atomicFu = "0.33.0"

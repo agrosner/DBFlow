@@ -36,7 +36,7 @@ db.writableTransaction {
 | --- | --- |
 | `lib` | Runtime, query DSL, transactions, `Flow` observers |
 | `core` | Annotations and converters (pulled in by `lib`) |
-| `compiler` + plugin `com.dbflow5` | Table companions (adapters + column properties), `*_Adapter` helpers, `*_Database` |
+| `compiler` + plugin `io.github.agrosner.dbflow5` | Table companions (adapters + column properties), `*_Adapter` helpers, `*_Database` |
 | `sqlcipher` | Encrypted Android databases |
 | `livedata` / `paging` / `reactive-streams` | Android extras |
 
@@ -56,7 +56,7 @@ Quick start with a version catalog:
 
 ```toml
 [plugins]
-dbflow = { id = "com.dbflow5", version = "5.0.0-alpha2" }
+dbflow = { id = "io.github.agrosner.dbflow5", version = "5.0.0-alpha2" }
 ```
 
 ```kotlin
@@ -66,12 +66,16 @@ plugins {
 }
 ```
 
-That is the whole setup. The plugin adds the `com.dbflow5:lib` dependency, the
+That is the whole setup. The plugin adds the `io.github.agrosner.dbflow5:lib` dependency, the
 compiler plugin, the generated-sources directory on `commonMain`, `-lsqlite3`
 linker opts for native binaries, and a `dbflowGenerate` task that keeps
 generated code in sync with your models.
 
-Until the plugin is on Maven Central, use a [composite build](usage2/including-in-project.md#from-this-repository) of this repo.
+The [Maven Central release workflow](usage2/publishing.md#maven-central-release-process)
+stages a signed deployment for maintainer approval. Once a version is published,
+include `mavenCentral()` in both the plugin and dependency repositories. Until
+then, use a [composite build](usage2/including-in-project.md#from-this-repository)
+of this repo. For development builds, see [publishing and consuming snapshots](usage2/publishing.md#snapshot-publishing).
 
 ## Contribute
 
@@ -83,8 +87,10 @@ Build with JDK 17 or newer and the checked-in Gradle wrapper. Run the compiler
 plugin tests with `./gradlew :compiler:allTests` (DevKit versioned tests), the
 JVM integration suite with `./gradlew :tests:jvmTest`, and Android host/device
 tests with an Android SDK and emulator/device. Apple targets require macOS.
-The compiler plugin uses Kotlin's experimental Compiler Plugin DevKit and
-currently targets Kotlin 2.5.0.
+The compiler plugin uses Kotlin's experimental Compiler Plugin DevKit. The
+stable CLI test matrix is declared by `kotlinMin` and `kotlin` in the version
+catalog (2.4.0 through 2.5.0). See [publishing and verifying artifacts](usage2/publishing.md)
+for the Kotlin archive format, platform compatibility, and release process.
 
 ## Maintainers
 

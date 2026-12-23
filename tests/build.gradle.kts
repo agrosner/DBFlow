@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
-    id("com.dbflow5")
+    id("io.github.agrosner.dbflow5")
 }
 
 kotlin {
@@ -102,12 +102,12 @@ kotlin {
     }
 }
 
-// The DBFlow plugin adds `com.dbflow5:lib` and `com.dbflow5:compiler` by
+// The DBFlow plugin adds `io.github.agrosner.dbflow5:lib` and `io.github.agrosner.dbflow5:compiler` by
 // coordinates; inside this build they resolve to the local projects.
 configurations.configureEach {
     resolutionStrategy.dependencySubstitution {
-        substitute(module("com.dbflow5:lib")).using(project(":lib"))
-        substitute(module("com.dbflow5:compiler")).using(project(":compiler"))
+        substitute(module("io.github.agrosner.dbflow5:lib")).using(project(":lib"))
+        substitute(module("io.github.agrosner.dbflow5:compiler")).using(project(":compiler"))
     }
 }
 
