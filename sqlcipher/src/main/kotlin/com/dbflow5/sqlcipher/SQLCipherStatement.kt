@@ -1,7 +1,7 @@
 package com.dbflow5.sqlcipher
 
 import com.dbflow5.database.DatabaseStatement
-import net.sqlcipher.database.SQLiteStatement
+import net.zetetic.database.sqlcipher.SQLiteStatement
 
 /**
  * Description: Implements the methods necessary for [DatabaseStatement]. Delegates calls to

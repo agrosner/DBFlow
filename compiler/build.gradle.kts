@@ -1,68 +1,82 @@
+@file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+
 import org.gradle.api.tasks.bundling.Jar
+import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
+import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitTarget
+import org.jetbrains.kotlin.gradle.targets.wasm.d8.D8EnvSpec
 
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.multiplatform")
+    pluginDevKit("compiler-plugin")
 }
 
 group = "com.dbflow5"
 version = "5.0.0-alpha2"
 
-configureJdk(
-    "org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi",
-    "org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI",
-    "kotlin.ExperimentalStdlibApi",
-)
+configureJdk("kotlin.ExperimentalStdlibApi")
 
-/**
- * Kotlin/Native loads compiler plugins in an isolated classloader that does not
- * see Gradle transitive dependencies (KT-53477). Metro embeds those deps in a
- * shadow JAR; we do the same with the default jar so Native compilations can
- * load codegen types such as [com.dbflow5.codegen.shared.validation.ValidationException].
- */
-val pluginEmbedded = configurations.dependencyScope("pluginEmbedded")
-val pluginEmbeddedClasspath = configurations.resolvable("pluginEmbeddedClasspath") {
-    extendsFrom(pluginEmbedded.get())
+// DBFlow only runs JVM compiler tests. The DevKit wires D8 into all versioned
+// tests; disabling its unused download preserves FAIL_ON_PROJECT_REPOS.
+extensions.configure<D8EnvSpec> {
+    download.set(false)
 }
 
-configurations.named("compileOnly").configure { extendsFrom(pluginEmbedded.get()) }
-configurations.named("testImplementation").configure { extendsFrom(pluginEmbedded.get()) }
-
-dependencies {
-    compileOnly(kotlin("compiler-embeddable"))
-    add("pluginEmbedded", project(":core"))
-    add("pluginEmbedded", project(":shared-model"))
-    add("pluginEmbedded", project(":kotlin-codegen"))
-    add("pluginEmbedded", libs.koin)
-    add("pluginEmbedded", libs.kotlinpoet)
-
-    testImplementation(kotlin("test"))
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinCompileTesting)
-    testImplementation(kotlin("compiler-embeddable"))
-    testImplementation(project(":lib"))
-    testImplementation(project(":core"))
+pluginDevKit {
+    pluginId = "com.dbflow5.compiler"
+    componentRegistrar = "com.dbflow5.compiler.DBFlowCompilerPluginRegistrar"
+    commandLineProcessor = "com.dbflow5.compiler.DBFlowCommandLineProcessor"
+    testAgainst(libs.versions.kotlin.get())
+    // The runtime has no JS/Wasm variants. The hand-written JVM tests get it
+    // via commonTest dependencies rather than the DevKit all-platform companion
+    // library configuration.
+    // Start with the version used to build the runtime; additional versions require
+    // compiler API and runtime metadata compatibility tests.
+    // The existing integration tests are hand-written rather than generated.
+    generateTestsEnabled = false
 }
 
-tasks.named<Jar>("jar") {
-    val embeddedFiles = pluginEmbeddedClasspath
-    dependsOn(embeddedFiles)
-    from({
-        embeddedFiles.get()
-            .filter { file -> file.shouldEmbedInCompilerPlugin() }
-            .map { file -> if (file.isDirectory) file else zipTree(file) }
+kotlin {
+    sourceSets {
+        commonMain {
+            kotlin.srcDir("src/main/kotlin")
+            resources.srcDir("src/main/resources")
+            dependencies {
+                implementation(project(":core"))
+                implementation(project(":shared-model"))
+                implementation(project(":kotlin-codegen"))
+                implementation(libs.koin)
+                implementation(libs.kotlinpoet)
+            }
+        }
+        commonTest {
+            kotlin.srcDir("src/test/kotlin")
+            dependencies {
+                implementation(kotlin("test-junit5"))
+                implementation(project(":lib"))
+                implementation(project(":core"))
+            }
+        }
+    }
+}
+
+// DevKit 0.2.3 computes its dependency index from expanded JARs in a provider.
+// Preserve task ordering for DBFlow's project dependencies on clean builds.
+tasks.named("writeJarIndex") {
+    dependsOn(configurations.named("includedDependencies"))
+}
+
+// Exercise the same packaged DevKit entry points that consumers use.
+val compilerTarget = kotlin.targets.withType<DevKitTarget>().single { it.publishable }
+val compilerJar = tasks.named<Jar>(compilerTarget.artifactsTaskName)
+tasks.withType<Test>().configureEach {
+    val jar = compilerJar.flatMap { it.archiveFile }
+    inputs.file(jar)
+    val testClasspath = classpath
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "-Ddbflow.compiler.jar=" + jar.get().asFile.absolutePath,
+            "-Ddbflow.test.classpath=" + testClasspath.asPath,
+        )
     })
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    exclude("META-INF/*.SF")
-    exclude("META-INF/*.DSA")
-    exclude("META-INF/*.RSA")
-    exclude("module-info.class")
-    exclude("META-INF/versions/*/module-info.class")
-}
-
-private fun java.io.File.shouldEmbedInCompilerPlugin(): Boolean {
-    val name = name.lowercase()
-    return !name.startsWith("kotlin-stdlib") &&
-        !name.startsWith("kotlin-reflect") &&
-        !name.startsWith("kotlin-compiler") &&
-        !name.startsWith("kotlin-gradle")
 }

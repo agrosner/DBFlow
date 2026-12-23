@@ -2,7 +2,7 @@
 
 DBFlow is Kotlin Multiplatform. Apply the Gradle plugin; it wires everything else.
 
-Requires **Kotlin 2.4+** and **Gradle 9+**. Version: **5.0.0-alpha2**.
+Requires **Kotlin 2.5.0** and **Gradle 9.6+**. The compiler plugin is packaged using [Kotlin Compiler Plugin DevKit](https://github.com/Kotlin/compiler-plugin-dev-kit); the current configured target is Kotlin 2.5.0. Core Android support starts at API 21; LiveData, Paging and SQLCipher require API 23. Version: **5.0.0-alpha2**.
 
 ## Version catalog
 

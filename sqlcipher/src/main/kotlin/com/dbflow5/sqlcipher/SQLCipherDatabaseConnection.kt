@@ -6,7 +6,7 @@ import com.dbflow5.database.DatabaseConnection
 import com.dbflow5.database.DatabaseStatement
 import com.dbflow5.database.FlowCursor
 import com.dbflow5.database.GeneratedDatabase
-import net.sqlcipher.database.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 
 /**
  * Description: Implements the code necessary to use a [SQLiteDatabase] in dbflow.
@@ -47,7 +47,7 @@ internal constructor(
 
     override fun rawQuery(query: String): FlowCursor =
         rethrowDBFlowException {
-            AndroidFlowCursor(database.rawQuery(query, null))
+            AndroidFlowCursor(database.rawQuery(query, null as Array<String>?))
         }
 
     companion object {

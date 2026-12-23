@@ -1,6 +1,6 @@
 # SQLCipher
 
-Android only. Add the SQLCipher artifact and swap the open helper.
+Android only (API 23+). Add the SQLCipher artifact and swap the open helper. DBFlow uses the maintained `net.zetetic:sqlcipher-android` library. The DBFlow helper API is unchanged; if you previously imported SQLCipher classes directly, migrate imports from `net.sqlcipher.database` to `net.zetetic.database.sqlcipher`. Test opening existing encrypted databases with their current passphrases before rolling out the upgrade.
 
 ```toml
 dbflow-sqlcipher = { module = "com.dbflow5:sqlcipher", version.ref = "dbflow" }
@@ -29,6 +29,6 @@ Use the generated database the same as a normal one.
 R8:
 
 ```
--keep class net.sqlcipher.** { *; }
--dontwarn net.sqlcipher.**
+-keep class net.zetetic.database.** { *; }
+-dontwarn net.zetetic.database.**
 ```

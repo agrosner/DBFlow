@@ -1,6 +1,6 @@
 plugins {
     `kotlin-dsl`
-    `java-gradle-plugin`
+    pluginDevKit("gradle-plugin")
 }
 
 group = "com.dbflow5"
@@ -16,5 +16,12 @@ gradlePlugin {
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10")
+    implementation(libs.kotlin.gradle)
+}
+
+pluginDevKit {
+    pluginId = "com.dbflow5.compiler"
+    compilerPlugin("compiler")
+    companionLibrary("lib")
+    testAgainst(libs.versions.kotlin.get())
 }

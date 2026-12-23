@@ -246,7 +246,7 @@ private fun FirAnnotation?.hasCustomTypeConverter(): Boolean {
 
 private fun org.jetbrains.kotlin.fir.expressions.FirExpression.typeConverterClassId(): ClassId? =
     when (this) {
-        is FirGetClassCall -> (argument as? FirResolvedQualifier)?.classId
-        is FirResolvedQualifier -> classId
+        is FirGetClassCall -> (argument as? FirResolvedQualifier)?.qualifierSymbol?.classId
+        is FirResolvedQualifier -> qualifierSymbol?.classId
         else -> null
     }

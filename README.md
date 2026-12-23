@@ -79,6 +79,13 @@ Until the plugin is on Maven Central, use a [composite build](usage2/including-i
 2. Keep the change scoped to the issue.
 3. Open PRs against `master`.
 
+Build with JDK 17 or newer and the checked-in Gradle wrapper. Run the compiler
+plugin tests with `./gradlew :compiler:allTests` (DevKit versioned tests), the
+JVM integration suite with `./gradlew :tests:jvmTest`, and Android host/device
+tests with an Android SDK and emulator/device. Apple targets require macOS.
+The compiler plugin uses Kotlin's experimental Compiler Plugin DevKit and
+currently targets Kotlin 2.5.0.
+
 ## Maintainers
 
 Started at [Raizlabs](https://www.raizlabs.com) / [Rightpoint](https://www.rightpoint.com). Maintained by [agrosner](https://github.com/agrosner).
