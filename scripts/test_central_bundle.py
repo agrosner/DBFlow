@@ -1,4 +1,6 @@
 """Tests for Central bundle validation without credentials or network access."""
+import io
+import lzma
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,12 +37,19 @@ class BundleTest(unittest.TestCase):
                 for suffix in (".jar", "-sources.jar", "-javadoc.jar"):
                     self.artifact(directory / (stem + suffix), "artifact")
             if module in ("core", "lib"):
-                self.artifact(directory / (stem + ".kar"), "archive")
+                # Model the actual publication format: an XZ-compressed ZIP.
+                archive = io.BytesIO()
+                with ZipFile(archive, "w") as kar:
+                    kar.writestr("fixture.klib", "Kotlin library")
+                self.artifact(directory / (stem + ".kar.xz"), lzma.compress(archive.getvalue()))
             (directory.parent / "maven-metadata.xml").write_text("repository metadata")
 
     @staticmethod
     def artifact(path, content):
-        path.write_text(content)
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content)
         path.with_name(path.name + ".asc").write_text("fixture signature")
         path.with_name(path.name + ".sha256").write_text("fixture checksum")
 
@@ -54,7 +63,7 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(self.bundle(), len(REQUIRED_MODULES) + 1)
         with ZipFile(self.output) as bundle:
             entries = bundle.namelist()
-            archive = self.path("lib", ".kar").relative_to(self.repo).as_posix()
+            archive = self.path("lib", ".kar.xz").relative_to(self.repo).as_posix()
             for suffix in ("", ".asc", ".md5", ".sha1"):
                 self.assertIn(archive + suffix, entries)
             self.assertFalse(any("maven-metadata.xml" in name for name in entries))
@@ -71,8 +80,28 @@ class BundleTest(unittest.TestCase):
             self.bundle()
 
     def test_missing_kar_rejected(self):
-        self.path("core", ".kar").unlink()
+        self.path("core", ".kar.xz").unlink()
         with self.assertRaisesRegex(ValueError, "No Kotlin Archive"):
+            self.bundle()
+
+    def test_uncompressed_kar_rejected(self):
+        self.path("core", ".kar.xz").rename(self.path("core", ".kar"))
+        with self.assertRaisesRegex(ValueError, "No Kotlin Archive"):
+            self.bundle()
+
+    def test_invalid_kar_xz_rejected(self):
+        self.path("core", ".kar.xz").write_bytes(b"not an XZ archive")
+        with self.assertRaisesRegex(ValueError, "Invalid Kotlin Archive"):
+            self.bundle()
+
+    def test_xz_that_is_not_zip_rejected(self):
+        self.path("lib", ".kar.xz").write_bytes(lzma.compress(b"not a ZIP"))
+        with self.assertRaisesRegex(ValueError, "Invalid Kotlin Archive"):
+            self.bundle()
+
+    def test_missing_kar_signature_rejected(self):
+        self.path("lib", ".kar.xz.asc").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing signature"):
             self.bundle()
 
     def test_missing_module_rejected(self):
