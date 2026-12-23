@@ -54,6 +54,7 @@ jobs:
           export GNUPGHOME="$(mktemp -d)"
           trap 'rm -rf "$GNUPGHOME"' EXIT
           export DBFLOW_SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$DBFLOW_SIGNING_PASSWORD"
           gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" \
             --quick-generate-key "DBFlow CI <dbflow-ci@example.invalid>" rsa2048 sign 1d
           export DBFLOW_SIGNING_KEY="$(gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" --armor --export-secret-keys)"
@@ -69,9 +70,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          version="$(sed -n 's/^version=//p' gradle.properties)"
           for module in core lib; do
-            archive="$(find "build/maven-repository/io/github/agrosner/dbflow5/$module" -name '*.kar' -size +0c -print -quit)"
-            test -n "$archive"
+            archive="build/maven-repository/io/github/agrosner/dbflow5/$module/$version/$module-$version.kar.xz"
+            test -s "$archive"
+            test -s "$archive.asc"
             echo "Published $archive"
           done
       - name: Test published plugin and runtime with supported consumers
