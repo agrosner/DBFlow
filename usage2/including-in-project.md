@@ -2,7 +2,7 @@
 
 DBFlow is Kotlin Multiplatform. Apply the Gradle plugin; it wires everything else.
 
-Requires **Kotlin 2.5.0** and **Gradle 9.6+**. The compiler plugin is packaged using [Kotlin Compiler Plugin DevKit](https://github.com/Kotlin/compiler-plugin-dev-kit); the current configured target is Kotlin 2.5.0. Core Android support starts at API 21; LiveData, Paging and SQLCipher require API 23. Version: **5.0.0-alpha2**.
+The compiler plugin uses the [Kotlin Compiler Plugin DevKit](https://github.com/Kotlin/compiler-plugin-dev-kit), with a stable CLI test matrix of **Kotlin 2.4.0–2.5.0**. JVM clients can use older supported compiler versions; use a Gradle/AGP pair compatible with your chosen Kotlin version (for the JVM matrix, Gradle 9.2–9.5.0 is a common supported window). Kotlin/Native and Kotlin archive publishing use Kotlin 2.5.0; older Native compilers are not covered by the JVM compatibility tests. Core Android support starts at API 21; LiveData, Paging and SQLCipher require API 23. Version: **5.0.0-alpha2**.
 
 ## Version catalog
 
@@ -119,7 +119,7 @@ Do not use KSP or KAPT for DBFlow. Codegen is only through the `com.dbflow5` com
 
 ## From this repository
 
-Until the plugin is published, include the Gradle plugin and compiler as composites:
+To use the checkout directly rather than a [staged or published artifact](publishing.md), include the Gradle plugin and compiler as composites:
 
 ```kotlin
 // settings.gradle.kts

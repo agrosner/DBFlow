@@ -83,8 +83,10 @@ Build with JDK 17 or newer and the checked-in Gradle wrapper. Run the compiler
 plugin tests with `./gradlew :compiler:allTests` (DevKit versioned tests), the
 JVM integration suite with `./gradlew :tests:jvmTest`, and Android host/device
 tests with an Android SDK and emulator/device. Apple targets require macOS.
-The compiler plugin uses Kotlin's experimental Compiler Plugin DevKit and
-currently targets Kotlin 2.5.0.
+The compiler plugin uses Kotlin's experimental Compiler Plugin DevKit. The
+stable CLI test matrix is declared by `kotlinMin` and `kotlin` in the version
+catalog (2.4.0 through 2.5.0). See [publishing and verifying artifacts](usage2/publishing.md)
+for the Kotlin archive format, platform compatibility, and release process.
 
 ## Maintainers
 

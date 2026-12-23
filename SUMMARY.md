@@ -3,6 +3,7 @@
 * [README](README.md)
 * [Usage](usage2/README.md)
   * [Including in a project](usage2/including-in-project.md)
+  * [Publishing DBFlow](usage2/publishing.md)
   * [Getting started](usage2/gettingstarted.md)
   * [Databases](usage2/usage/databases.md)
   * [Models](usage2/usage/models.md)

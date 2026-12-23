@@ -1,0 +1,69 @@
+name: Kotlin compatibility and publication
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compiler-and-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+
+  publication:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      # Publish only to a workspace Maven repository; the workflow never uploads
+      # to a public package registry and requires no publication credentials.
+      - run: ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Verify Kotlin archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          for module in core lib; do
+            archive="$(find "build/maven-repository/com/dbflow5/$module" -name '*.kar' -size +0c -print -quit)"
+            test -n "$archive"
+            echo "Published $archive"
+          done
+      - name: Test published plugin and runtime with supported consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          for kotlin in 2.4.0 2.4.10 2.4.20 2.4.21 2.5.0; do
+            gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
+              -PkotlinVersion="$kotlin" -PdbflowVersion="$version" \
+              -PdbflowRepository="$PWD/build/maven-repository"
+          done
+      - name: Compile published Apple variants and run the macOS consumer
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          ./gradlew -p integration-tests/published-native-consumer compileKotlinIosArm64 compileKotlinIosSimulatorArm64 macosArm64Test \
+            --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
+            -PkotlinVersion=2.5.0 -PdbflowVersion="$version" \
+            -PdbflowRepository="$PWD/build/maven-repository"
