@@ -15,7 +15,7 @@ kotlin {
         commonMain {
             kotlin.srcDir("../published-consumer/src/main/kotlin")
         }
-        macosArm64Test {
+        commonTest {
             kotlin.srcDir("../published-consumer/src/test/kotlin")
             dependencies {
                 implementation(kotlin("test"))

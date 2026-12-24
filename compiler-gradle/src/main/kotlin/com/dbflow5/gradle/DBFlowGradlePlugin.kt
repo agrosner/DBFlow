@@ -7,15 +7,12 @@ import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.attributes.Usage
 import org.gradle.api.file.Directory
 import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.JavaExec
-import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
-import java.io.File
 
 /**
  * Applies the DBFlow compiler plugin and wires everything a consumer used to
@@ -106,7 +103,7 @@ class DBFlowGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
     private fun Project.registerGenerateTask(
         modelSourceSetName: String,
         dependencyScopes: List<String>,
-    ): org.gradle.api.tasks.TaskProvider<JavaExec> {
+    ): org.gradle.api.tasks.TaskProvider<GenerateDbflow> {
         // Reuse the consumer KGP's compiler classpath, so code generation runs with
         // the same compiler version as regular compilation.
         val runnerClasspath = configurations.named("kotlinBuildToolsApiClasspath")
@@ -147,58 +144,31 @@ class DBFlowGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         }
 
         val generated = generatedDir()
-        val discard = layout.buildDirectory.dir("dbflow/generator-classes")
-
-        val generateTask = tasks.register(GENERATE_TASK_NAME, JavaExec::class.java) {
+        val sourceSet = checkNotNull(kotlinSourceSet(modelSourceSetName))
+        val indexDir = layout.buildDirectory.dir("generated/dbflow/migrationResources")
+        val indexTask = tasks.register("dbflowMigrationIndex", IndexDbflowMigrations::class.java) {
+            val roots = sourceSet.resources.srcDirs.filterNot { it == indexDir.get().asFile }
+            scripts.from(roots.map { root ->
+                project.fileTree(root) { include("migrations/*/*.sql") }
+            })
+            output.set(indexDir)
+        }
+        sourceSet.resources.srcDir(indexTask.flatMap { it.output })
+        val generateTask = tasks.register(GENERATE_TASK_NAME, GenerateDbflow::class.java) {
             group = "dbflow"
             description = "Generates DBFlow adapters and database classes from model sources."
-            classpath(runnerClasspath)
-            mainClass.set("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler")
-
-            // Snapshot configuration-time state into serializable values so the
-            // argument provider stays configuration-cache compatible.
-            val sourceSet = project.kotlinSourceSet(modelSourceSetName)
-            val generatedRoot = generated.get().asFile
-            val discardRoot = discard.get().asFile
-            val modelSourceDirs = sourceSet?.kotlin?.srcDirs
-                ?.filterNot { it.toPath().startsWith(generatedRoot.toPath()) }
-                .orEmpty()
-            val optIns = sourceSet?.languageSettings?.optInAnnotationsInUse?.toList().orEmpty()
-            val modelClasspathFiles = project.objects.fileCollection().from(modelClasspath)
-            val compilerPluginFiles = project.objects.fileCollection().from(compilerPlugin)
-
-            inputs.files(modelSourceDirs).withPropertyName("dbflowModelSources")
-            inputs.files(modelClasspathFiles).withPropertyName("dbflowModelClasspath")
-            inputs.files(compilerPluginFiles).withPropertyName("dbflowCompilerPlugin")
-            outputs.dir(generated).withPropertyName("dbflowGeneratedSources")
-            outputs.dir(discard).withPropertyName("dbflowGeneratorClasses")
-            argumentProviders.add(
-                CommandLineArgumentProvider {
-                    buildList {
-                        add("-no-stdlib")
-                        add("-no-reflect")
-                        add("-nowarn")
-                        add("-Xallow-no-source-files")
-                        add("-jvm-target")
-                        add(org.gradle.api.JavaVersion.current().majorVersion)
-                        add("-classpath")
-                        add(modelClasspathFiles.files.joinToString(File.pathSeparator))
-                        add("-d")
-                        add(discardRoot.absolutePath)
-                        add("-Xplugin=${compilerPluginFiles.files.joinToString(",")}")
-                        optIns.forEach { optIn ->
-                            add("-opt-in=$optIn")
-                        }
-                        add("-P")
-                        add("plugin:$PLUGIN_ID:generatedDir=${generatedRoot.absolutePath}")
-                        add("-P")
-                        add("plugin:$PLUGIN_ID:mode=generate")
-                        modelSourceDirs.filter(File::exists).forEach { dir ->
-                            add(dir.absolutePath)
-                        }
-                    }
-                }
-            )
+            val roots = sourceSet.kotlin.srcDirs.filterNot {
+                it.toPath().startsWith(generated.get().asFile.toPath())
+            }
+            sources.from(roots.map { root ->
+                project.fileTree(root) { include("**/*.kt", "**/*.java") }
+            })
+            compiler.from(runnerClasspath)
+            compilerPlugins.from(compilerPlugin)
+            modelDependencies.from(modelClasspath)
+            optIns.set(sourceSet.languageSettings.optInAnnotationsInUse.sorted())
+            target.set(org.gradle.api.JavaVersion.current().majorVersion)
+            output.set(generated)
         }
         return generateTask
     }

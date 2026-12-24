@@ -44,5 +44,4 @@ actual class DatabaseBackup(
     }
 
     private fun findResource(name: String): Path? = bundledResource(name)
-    }
 }
