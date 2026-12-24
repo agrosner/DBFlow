@@ -22,8 +22,8 @@ class AndroidDatabase internal constructor(
         get() = database.isOpen
 
     override suspend fun <R> executeTransaction(dbFn: suspend DatabaseConnection.() -> R): R {
+        database.beginTransaction()
         try {
-            database.beginTransaction()
             val result = dbFn()
             database.setTransactionSuccessful()
             return result

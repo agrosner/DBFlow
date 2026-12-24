@@ -46,7 +46,10 @@ interface DatabaseStatement : Closeable {
 
     fun bindNumberOrNull(index: Int, number: Number?) {
         if (number != null) {
-            bindLong(index, number.toLong())
+            when (number) {
+                is Float, is Double -> bindDouble(index, number.toDouble())
+                else -> bindLong(index, number.toLong())
+            }
         } else {
             bindNull(index)
         }

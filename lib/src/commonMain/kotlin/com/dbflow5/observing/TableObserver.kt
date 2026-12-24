@@ -37,10 +37,15 @@ class TableObserver<DB : DBFlowDatabase<DB>> internal constructor(
 
     private val pendingRefresh = atomic(false)
 
-    private val cleanupStatement: DatabaseStatement by lazy {
+    private fun cleanupStatement(): DatabaseStatement =
         db.compileStatement(
             "UPDATE $TABLE_OBSERVER_NAME SET $INVALIDATED_COLUMN_NAME = 0 WHERE $INVALIDATED_COLUMN_NAME = 1;"
         )
+
+    internal fun reset() {
+        initialized = false
+        pendingRefresh.value = false
+        observingTableTracker.reset()
     }
 
     init {
@@ -240,7 +245,12 @@ class TableObserver<DB : DBFlowDatabase<DB>> internal constructor(
             }
         }
         if (hasUpdatedTable) {
-            cleanupStatement.executeUpdateDelete()
+            val statement = cleanupStatement()
+            try {
+                statement.executeUpdateDelete()
+            } finally {
+                statement.close()
+            }
         }
         return hasUpdatedTable
     }

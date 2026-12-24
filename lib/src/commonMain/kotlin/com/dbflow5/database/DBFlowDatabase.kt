@@ -130,6 +130,14 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
         views.map { DatabaseObjectLookup.getViewAdapter(it) }
     }
 
+    /** Only tables declared on this database participate in lookup. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> modelAdapter(type: KClass<T>): ModelAdapter<T> =
+        modelAdapters.firstOrNull { it.type == type } as? ModelAdapter<T>
+            ?: throw IllegalArgumentException("Table is not registered on $databaseName")
+
+    inline fun <reified T : Any> modelAdapter(): ModelAdapter<T> = modelAdapter(T::class)
+
     private val migrationMap = hashMapOf<Int, MutableList<Migration>>()
 
     /**
@@ -164,7 +172,11 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     @InternalDBFlowApi
     override val threadLocalTransaction: ThreadLocalTransaction = ThreadLocalTransaction()
 
-    override val enqueueScope by lazy { CoroutineScope(transactionDispatcher.dispatcher) }
+    private var activeScope: CoroutineScope? = null
+    override val enqueueScope: CoroutineScope
+        get() = closeLock.withLock {
+            activeScope ?: CoroutineScope(transactionDispatcher.dispatcher).also { activeScope = it }
+        }
 
     override val migrations: Map<Int, List<Migration>>
         get() = migrationMap
@@ -189,8 +201,6 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
 
     private fun onOpenWithConfig(settings: DBSettings, helper: OpenHelper, db: DatabaseConnection) {
         runBlocking {
-            helper.performRestoreFromBackup()
-
             val wal =
                 settings.journalMode.adjustIfAutomatic(settings.platformSettings) == JournalMode.WriteAheadLogging
             helper.setWriteAheadLoggingEnabled(wal, db)
@@ -259,9 +269,12 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     override fun destroy() {
         if (!isResetting) {
             isResetting = true
-            close()
-            openHelper.delete()
-            isResetting = false
+            try {
+                close()
+                openHelper.delete()
+            } finally {
+                isResetting = false
+            }
         }
     }
 
@@ -269,8 +282,10 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
      * Closes the DB and stops the [TransactionDispatcher]
      */
     override fun close() {
-        transactionDispatcher.dispatcher.cancel()
         closeLock.withLock {
+            activeScope?.cancel()
+            activeScope = null
+            if (openHelper.isOpen) tableObserver.reset()
             openHelper.close()
         }
     }
@@ -387,8 +402,8 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
 
     private val internalCallback: DatabaseCallback = object : DatabaseCallback {
         override fun onOpen(db: DatabaseConnection) {
-            tableObserver.construct(db)
             onOpenWithConfig(settings, openHelper, db)
+            tableObserver.construct(db)
             callback?.onOpen(db)
         }
 
@@ -462,3 +477,12 @@ suspend inline fun <reified DB : GeneratedDatabase, R> DB.writableTransaction(
 suspend inline fun <reified DB : GeneratedDatabase, R> DB.readableTransaction(
     crossinline fn: suspend ReadableDatabaseScope<DB>.() -> R
 ): R = executeTransactionOnDispatcher { fn() }
+
+/** Run a read using the same typed database receiver as [write]. */
+suspend fun <DB : DBFlowDatabase<DB>, R> DB.read(
+    block: suspend ReadableDatabaseScope<DB>.() -> R
+): R = executeTransactionOnDispatcher { block(ReadableDatabaseScope(this@read)) }
+
+suspend fun <DB : DBFlowDatabase<DB>, R> DB.write(
+    block: suspend WritableDatabaseScope<DB>.() -> R
+): R = executeTransactionOnDispatcher { block(this) }

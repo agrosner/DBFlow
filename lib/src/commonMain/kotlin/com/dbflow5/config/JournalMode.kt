@@ -8,14 +8,7 @@ enum class JournalMode {
     WriteAheadLogging;
 
     fun adjustIfAutomatic(settings: DBPlatformSettings): JournalMode = when (this) {
-        Automatic -> this
-        else -> {
-            // check if low ram device
-            if (!settings.isLowRamDevice) {
-                WriteAheadLogging
-            } else {
-                Truncate
-            }
-        }
+        Automatic -> if (settings.isLowRamDevice) Truncate else WriteAheadLogging
+        else -> this
     }
 }

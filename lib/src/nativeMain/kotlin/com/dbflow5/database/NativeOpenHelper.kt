@@ -36,9 +36,9 @@ class NativeOpenHelper(
                 NativeDatabaseConnection(generatedDatabase, connection)
             )
         },
-        upgrade = { connection, upgrade, version ->
+        upgrade = { connection, oldVersion, newVersion ->
             databaseHelperDelegate.onUpgrade(
-                NativeDatabaseConnection(generatedDatabase, connection), version, upgrade
+                NativeDatabaseConnection(generatedDatabase, connection), oldVersion, newVersion
             )
         },
         inMemory = generatedDatabase.isInMemory,

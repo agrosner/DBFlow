@@ -16,12 +16,20 @@ class JDBCOpenHelper(
     ),
 ) : OpenHelper, OpenHelperDelegate by databaseHelperDelegate {
 
+    private val fileName = generatedDatabase.openHelperName?.let { name ->
+        generatedDatabase.platformSettings.directory?.let { dir ->
+            require(name == java.io.File(name).name) { "Database name must be a file name" }
+            check(dir.isDirectory || dir.mkdirs()) { "Cannot create database directory" }
+            java.io.File(dir, name).absolutePath
+        } ?: name
+    }
+
     private val connection by lazy {
         generatedDatabase.openHelperName?.let { name ->
-            databaseHelperDelegate.movePrepackagedDB(name, name)
+            databaseHelperDelegate.movePrepackagedDB(checkNotNull(fileName), name)
         }
         JDBCConnection(
-            name = generatedDatabase.openHelperName,
+            name = fileName,
             version = generatedDatabase.databaseVersion,
             callback = object : JDBCConnectionCallback {
                 override fun onOpen(db: JDBCConnectionWrapper) {
@@ -75,7 +83,15 @@ class JDBCOpenHelper(
         enabled: Boolean,
         connection: DatabaseConnection
     ) {
-        this.connection.setWriteAheadLoggingEnabled(enabled)
+        connection.compileStatement(
+            if (enabled) "PRAGMA journal_mode=WAL" else "PRAGMA journal_mode=TRUNCATE"
+        ).let { statement ->
+            try {
+                statement.simpleQueryForString()
+            } finally {
+                statement.close()
+            }
+        }
     }
 
     override fun setDatabaseListener(callback: DatabaseCallback?) {

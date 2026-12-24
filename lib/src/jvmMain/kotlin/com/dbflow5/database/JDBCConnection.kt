@@ -1,8 +1,6 @@
 package com.dbflow5.database
 
 import com.dbflow5.config.FlowLog
-import java.sql.Connection
-import java.sql.SQLException
 
 internal interface JDBCConnectionCallback {
     fun onOpen(db: JDBCConnectionWrapper) = Unit
@@ -43,7 +41,11 @@ class JDBCConnection internal constructor(
         get() = !(database?.isClosed ?: true)
 
     fun delete() {
-        database?.delete()
+        synchronized(this) {
+            check(!isInitializing)
+            close()
+            name?.let { JDBCConnectionWrapper.deleteFiles(it) }
+        }
     }
 
     fun close() {
@@ -66,7 +68,7 @@ class JDBCConnection internal constructor(
                 } else {
                     "PRAGMA journal_mode=DELETE"
                 }
-            )?.execute()
+            )?.use { it.execute() }
         }
     }
 
@@ -83,11 +85,13 @@ class JDBCConnection internal constructor(
         if (isInitializing) {
             throw IllegalStateException("getDatabase called recursively")
         }
+        var opening: JDBCConnectionWrapper? = null
         try {
             isInitializing = true
             return (name?.let {
                 JDBCConnectionWrapper.openDatabase(it)
             } ?: JDBCConnectionWrapper.createInMemory()).also { db ->
+                opening = db
                 callback.onConfigure(db)
 
                 val version = db.version
@@ -123,9 +127,8 @@ class JDBCConnection internal constructor(
                             }
                             db.setVersion(this.version)
                             db.setTransactionSuccessful()
-                        } catch (e: SQLException) {
-                            e.printStackTrace()
-                            db.rollback()
+                        } catch (e: Throwable) {
+                            runCatching { db.rollback() }.exceptionOrNull()?.let(e::addSuppressed)
                             throw e
                         }
                     }
@@ -137,6 +140,9 @@ class JDBCConnection internal constructor(
                     FlowLog.log(FlowLog.Level.I, "Opened $name in read-only mode")
                 }
             }.also { database = it }
+        } catch (failure: Throwable) {
+            runCatching { opening?.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
         } finally {
             isInitializing = false
         }

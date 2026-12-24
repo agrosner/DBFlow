@@ -7,7 +7,6 @@ import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
-import platform.Foundation.NSProcessInfo
 
 actual class DatabaseBackup(
     private val generatedDatabase: GeneratedDatabase,
@@ -44,20 +43,6 @@ actual class DatabaseBackup(
     actual fun backupDB() {
     }
 
-    private fun findResource(name: String): Path? {
-        val fileSystem = FileSystem.SYSTEM
-        val envDir = (NSProcessInfo.processInfo.environment["DBFLOW_RESOURCES_DIR"] as? String)
-            ?.toPath()
-        val start = fileSystem.canonicalize(".".toPath())
-        val searchRoots = listOfNotNull(envDir) + generateSequence(start) { it.parent }.take(8)
-        return searchRoots
-            .flatMap { dir ->
-                listOf(
-                    dir / name,
-                    dir / "src" / "commonMain" / "resources" / name,
-                    dir / "tests" / "src" / "commonMain" / "resources" / name,
-                )
-            }
-            .firstOrNull(fileSystem::exists)
+    private fun findResource(name: String): Path? = bundledResource(name)
     }
 }

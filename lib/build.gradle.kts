@@ -64,7 +64,6 @@ kotlin {
             dependencies {
                 implementation(libs.sqliteJdbc)
                 implementation(libs.slf4j.api)
-                implementation(libs.slf4j.simple)
             }
         }
         val nativeMain = create("nativeMain") {

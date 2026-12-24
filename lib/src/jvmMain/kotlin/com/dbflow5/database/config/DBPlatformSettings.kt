@@ -3,10 +3,9 @@ package com.dbflow5.database.config
 import com.dbflow5.database.DBFlowDatabase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
-import java.util.concurrent.Executors
+import java.io.File
 
-actual data class DBPlatformSettings(
+actual data class DBPlatformSettings @JvmOverloads constructor(
     /**
      * Used for ability to use Write Ahead Logging
      *
@@ -14,8 +13,9 @@ actual data class DBPlatformSettings(
      */
     actual val isLowRamDevice: Boolean = false,
     actual val transactionCoroutineDispatcher: CoroutineDispatcher =
-        Executors.newSingleThreadExecutor().asCoroutineDispatcher(),
-    actual val callbackDispatcher: CoroutineDispatcher = Dispatchers.Main
+        Dispatchers.IO.limitedParallelism(1),
+    actual val callbackDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    val directory: File? = null,
 )
 
 /**

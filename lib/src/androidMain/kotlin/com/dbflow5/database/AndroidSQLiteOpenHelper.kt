@@ -30,6 +30,10 @@ class AndroidSQLiteOpenHelper(
 
     private val _databaseName = generatedDatabase.databaseFileName
 
+    init {
+        generatedDatabase.openHelperName?.let { databaseHelperDelegate.movePrepackagedDB(it, it) }
+    }
+
     private var openedDatabase: AndroidDatabase? = null
 
     override val database: AndroidDatabase by databaseProperty {
@@ -107,4 +111,3 @@ class AndroidSQLiteOpenHelper(
     }
 
 }
-

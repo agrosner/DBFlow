@@ -27,7 +27,7 @@ class JDBCDatabaseConnection internal constructor(
         db.setTransactionSuccessful()
         result
     } catch (e: Throwable) {
-        db.rollback()
+        runCatching { db.rollback() }.exceptionOrNull()?.let(e::addSuppressed)
         throw e
     }
 

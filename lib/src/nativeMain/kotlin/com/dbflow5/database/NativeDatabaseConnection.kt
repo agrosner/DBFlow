@@ -12,6 +12,7 @@ class NativeDatabaseConnection(
 ) : com.dbflow5.database.DatabaseConnection {
 
     private var inTransaction by atomic(false)
+    private var rollbackOnly = false
 
     override val isInTransaction: Boolean
         get() = inTransaction
@@ -19,26 +20,31 @@ class NativeDatabaseConnection(
         get() = db.getVersion()
 
     override fun execute(query: String) = rethrowDBFlowException {
-        FlowLog.log(FlowLog.Level.D, "Executing query", query)
+        FlowLog.log(FlowLog.Level.D, "Executing query")
         db.rawExecSql(query)
     }
 
     override suspend fun <R> executeTransaction(dbFn: suspend com.dbflow5.database.DatabaseConnection.() -> R): R {
-        // only allow a single transaction to occur.
-        val wasInTransaction = inTransaction
+        if (inTransaction) {
+            try {
+                return dbFn()
+            } catch (failure: Throwable) {
+                rollbackOnly = true
+                throw failure
+            }
+        }
+        db.beginTransaction()
+        inTransaction = true
+        rollbackOnly = false
         try {
-            if (!wasInTransaction) {
-                db.beginTransaction()
-                inTransaction = true
-            }
             val result = dbFn()
-            if (!wasInTransaction) {
-                db.setTransactionSuccessful()
-            }
+            check(!rollbackOnly) { "Nested transaction failed" }
+            db.setTransactionSuccessful()
             return result
         } finally {
-            if (!wasInTransaction) {
+            try {
                 db.endTransaction()
+            } finally {
                 inTransaction = false
             }
         }
