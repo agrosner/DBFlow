@@ -88,7 +88,7 @@ class TableObserver<DB : DBFlowDatabase<DB>> internal constructor(
      * Enqueues a table update check on the [DBFlowDatabase] Transaction queue.
      */
     fun enqueueTableUpdateCheck() {
-        if (!pendingRefresh.compareAndSet(expect = false, update = true)) {
+        if (pendingRefresh.compareAndSet(expect = false, update = true)) {
             FlowLog.log(FlowLog.Level.D, "Enqueuing pending refresh for tables")
             db.beginTransactionAsync { checkForTableUpdates(db) }
                 .shouldRunInTransaction(false)

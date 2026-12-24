@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
 
 interface GeneratedDatabase : DatabaseConnection, Closeable {
@@ -119,15 +121,27 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     @InternalDBFlowApi
     abstract val settings: DBSettings
 
+    private var scopedAdapters: Map<KClass<*>, QueryRepresentable<*>> = emptyMap()
+
+    @InternalDBFlowApi
+    protected fun installAdapters(vararg adapters: QueryRepresentable<*>) {
+        scopedAdapters = adapters.associateBy { it.type }
+    }
+
     @InternalDBFlowApi
     private val modelAdapters: List<ModelAdapter<*>> by lazy {
-        tables.map { DatabaseObjectLookup.getModelAdapter(it) }
+        tables.map { scopedAdapters[it] as? ModelAdapter<*> ?: DatabaseObjectLookup.getModelAdapter(it) }
     }
 
     @InternalDBFlowApi
     private val viewAdapters: List<ViewAdapter<*>> by lazy {
-        views.map { DatabaseObjectLookup.getViewAdapter(it) }
+        views.map { scopedAdapters[it] as? ViewAdapter<*> ?: DatabaseObjectLookup.getViewAdapter(it) }
     }
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> viewAdapter(type: KClass<T>): ViewAdapter<T> =
+        viewAdapters.firstOrNull { it.type == type } as? ViewAdapter<T>
+            ?: throw IllegalArgumentException("View is not registered on $databaseName")
 
     /** Only tables declared on this database participate in lookup. */
     @Suppress("UNCHECKED_CAST")
@@ -312,7 +326,7 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     override suspend fun <R> executeTransaction(dbFn: suspend DatabaseConnection.() -> R): R {
         tableObserver.syncTriggers(writableDatabase)
         return writableDatabase.executeTransaction {
-            dbFn()
+            dbFn().also { coroutineContext.ensureActive() }
         }.also {
             if (!isInTransaction) {
                 FlowLog.log(FlowLog.Level.D, "Enqueing update check")

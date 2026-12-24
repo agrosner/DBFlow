@@ -1,5 +1,6 @@
 package com.dbflow5.database.transaction
 
+import com.dbflow5.database.ThreadLocalTransaction
 import com.dbflow5.mpp.Closeable
 import com.dbflow5.mpp.use
 import kotlinx.atomicfu.atomic
@@ -11,6 +12,7 @@ import kotlin.coroutines.CoroutineContext
  * Description:
  */
 internal class TransactionElement(
+    internal val database: ThreadLocalTransaction,
     private val transactionThreadControlJob: Job,
     internal val transactionDispatcher: ContinuationInterceptor
 ) : CoroutineContext.Element, Closeable {

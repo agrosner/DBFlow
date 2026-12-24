@@ -4,6 +4,7 @@ import com.dbflow5.adapter.DBRepresentable
 import com.dbflow5.adapter.create
 import com.dbflow5.config.FlowLog
 import com.dbflow5.database.DatabaseConnection
+import com.dbflow5.database.DBFlowDatabase
 import com.dbflow5.database.DatabaseObjectLookup
 import com.dbflow5.database.GeneratedDatabase
 import com.dbflow5.database.SQLiteException
@@ -41,7 +42,10 @@ class DefaultMigrator(
         maybeTransact(db) {
             generatedDatabase.tables
                 .asSequence()
-                .map { DatabaseObjectLookup.getModelAdapter(it) }
+                .map { type ->
+                    (generatedDatabase as? DBFlowDatabase<*>)?.modelAdapter(type)
+                        ?: DatabaseObjectLookup.getModelAdapter(type)
+                }
                 .filter { it.createWithDatabase }
                 .forEach { it.logOrThrow(this) }
         }
@@ -95,7 +99,10 @@ class DefaultMigrator(
         maybeTransact(db) {
             generatedDatabase.views
                 .asSequence()
-                .map { DatabaseObjectLookup.getViewAdapter(it) }
+                .map { type ->
+                    (generatedDatabase as? DBFlowDatabase<*>)?.viewAdapter(type)
+                        ?: DatabaseObjectLookup.getViewAdapter(type)
+                }
                 .filter { it.createWithDatabase }
                 .forEach { it.logOrThrow(this) }
         }

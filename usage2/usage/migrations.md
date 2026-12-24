@@ -49,8 +49,11 @@ configured database name as the directory name.
 | Platform | Example for version 2 of `AppDatabase` |
 | --- | --- |
 | Android | `src/main/assets/migrations/AppDatabase/2.sql` in an Android module |
-| JVM | `migrations/AppDatabase/2.sql` in a listable classpath resource directory |
-| Apple | Use Kotlin migrations. The native file helper does not execute SQL scripts. |
+| JVM | `migrations/AppDatabase/2.sql` under `src/main/resources` or `src/commonMain/resources` |
+| Apple | Copy `migrations/AppDatabase/2.sql` into the app bundle, preserving the directory structure. |
+
+The plugin indexes numeric SQL filenames for packaged resources.
+A missing file listed in the index aborts the upgrade.
 
 End each SQL statement with a semicolon. Test both a clean install and an
 upgrade from a previous database. See the [prepackaged database example](../../tests/src/commonMain/kotlin/com/dbflow5/test/PrepackagedDB.kt).

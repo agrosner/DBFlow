@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
@@ -46,6 +48,7 @@ interface TransactionDispatcher {
 internal class DefaultTransactionDispatcher(
     override val dispatcher: CoroutineDispatcher,
 ) : TransactionDispatcher {
+    private val gate = Mutex()
 
     /**
      * Runs the transaction within the [dispatcher]
@@ -55,7 +58,22 @@ internal class DefaultTransactionDispatcher(
         db: DB,
         transaction: SuspendableTransaction<DB, R>,
     ): R {
-        // reuse transaction if nesting calls.
+        // A single-thread dispatcher alone allows unrelated work between suspension points.
+        val parent = coroutineContext[TransactionElement]
+        if (parent != null) {
+            check(parent.database === db.threadLocalTransaction) {
+                "Transactions on different databases cannot be nested"
+            }
+            return runTransaction(db, transaction)
+        }
+        return gate.withLock { runTransaction(db, transaction) }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <DB : GeneratedDatabase, R> runTransaction(
+        db: DB,
+        transaction: SuspendableTransaction<DB, R>,
+    ): R {
         return withContext(
             transactionContext(
                 coroutineContext,
@@ -96,7 +114,7 @@ private suspend fun TransactionDispatcher.createTransactionContext(
     coroutineContext[Job]?.invokeOnCompletion {
         controlJob.cancel()
     }
-    val element = TransactionElement(controlJob, dispatcher)
+    val element = TransactionElement(transactionId, controlJob, dispatcher)
     val threadLocalElement = transactionId.acquireTransactionElement(controlJob)
     val context = dispatcher + element + threadLocalElement
     //

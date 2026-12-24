@@ -143,6 +143,15 @@ class DatabaseWriter(
                             addInitializerBlock(
                                 CodeBlock.builder()
                                     .apply {
+                                        val adapters = model.tables + model.queries + model.views
+                                        if (adapters.isNotEmpty()) {
+                                            add("installAdapters(")
+                                            adapters.forEachIndexed { index, obj ->
+                                                if (index > 0) add(", ")
+                                                add("%T.Companion as %T", obj.classType, obj.generatedSuperClass)
+                                            }
+                                            add(")\n")
+                                        }
                                         model.migrations.groupBy { it.properties.version }
                                             .toSortedMap(reverseOrder())
                                             .forEach { (version, migrations) ->

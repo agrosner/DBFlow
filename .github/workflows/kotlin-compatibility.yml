@@ -31,6 +31,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       - run: ./gradlew :compiler:allTests :tests:jvmTest :sqlcipher:assembleDebug --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
 
+      - name: Exercise SQLite with the Android host runner
+        run: ./gradlew :tests:testAndroidHostTest --tests '*RuntimeIntegrityTest' --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+
   publication:
     runs-on: xcode-27
     timeout-minutes: 60
@@ -62,7 +65,9 @@ jobs:
           gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" \
             --quick-generate-key "DBFlow CI <dbflow-ci@example.invalid>" rsa2048 sign 1d
           export DBFLOW_SIGNING_KEY="$(gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" --armor --export-secret-keys)"
-          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+          log="$GNUPGHOME/staging.log"
+          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process 2>&1 | tee "$log"
+          python3 scripts/check_staging.py "$log" build/maven-repository
       - name: Verify Maven Central bundle
         id: bundle
         shell: bash
@@ -117,6 +122,10 @@ jobs:
           gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
             -PkotlinVersion=${{ matrix.kotlin }} -PdbflowVersion="$version" \
             -PdbflowRepository="$PWD/build/maven-repository"
+
+      - name: Verify generation cache and stale output cleanup
+        if: matrix.kotlin == '2.5.0'
+        run: python3 scripts/benchmark_build.py --verify-cache --configuration-cache
 
   apple:
     needs: publication

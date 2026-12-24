@@ -19,8 +19,14 @@ val user = db.readableTransaction {
 | `singleOrNull()` | `null` |
 | `single()` | Throws `SQLiteException` |
 
-Both single-row methods read the first match. Use a unique key or specify
-an order if the choice matters.
+Both single-row methods read the first match. Import `firstOrNull` or
+`exactlyOne` from `com.dbflow5.query`. Call `query.firstOrNull(db)` to allow
+multiple matches or `query.exactlyOne(db)` to reject zero or multiple matches.
+
+For raw SQL, import `com.dbflow5.database.rawQuery` and pass values separately,
+for example `db.rawQuery("SELECT name FROM User WHERE id = ?", listOf(id))`.
+Use trusted identifiers for table and column names. The DSL's `query`
+property can contain values, so keep it out of logs.
 
 ## Count and existence
 

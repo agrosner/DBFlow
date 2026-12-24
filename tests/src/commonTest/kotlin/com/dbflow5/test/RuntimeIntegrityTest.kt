@@ -10,6 +10,13 @@ import com.dbflow5.query.exactlyOne
 import com.dbflow5.query.firstOrNull
 import com.dbflow5.query.select
 import com.dbflow5.query.insert
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,6 +88,40 @@ class RuntimeIntegrityTest : TestRule() {
         rawQuery("SELECT id FROM binary_data WHERE payload = ?", listOf(bytes)).use {
             check(it.moveToNext())
             assertEquals(Long.MIN_VALUE, it.getLong(0))
+        }
+    }
+
+    @Test
+    fun cancellationDoesNotRollBackAnUnrelatedWriter() = rule.runTest {
+        val database = this
+        coroutineScope {
+            val ready = CompletableDeferred<Unit>()
+            val first = launch {
+                database.write {
+                    db.simpleModelAdapter.save(SimpleModel("aborted"))
+                    ready.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            ready.await()
+            val second = async(start = CoroutineStart.UNDISPATCHED) {
+                database.write { db.simpleModelAdapter.save(SimpleModel("kept")) }
+            }
+            check(!second.isCompleted)
+            first.cancelAndJoin()
+            second.await()
+        }
+        assertEquals("kept", simpleModelAdapter.select().exactlyOne(this).name)
+    }
+
+    @Test
+    fun scopedLookupRejectsAnotherDatabase() = rule {
+        val first = this
+        DatabaseTestRule(TestForeignKeyDatabase_Database) {
+            copy(inMemory = true)
+        }.invoke {
+            assertFailsWith<IllegalArgumentException> { modelAdapter<SimpleModel>() }
+            assertFailsWith<IllegalArgumentException> { first.modelAdapter<TestForeignKeyDatabase.SimpleModel2>() }
         }
     }
 
