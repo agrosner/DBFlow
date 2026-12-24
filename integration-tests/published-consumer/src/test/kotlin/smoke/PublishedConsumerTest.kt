@@ -5,15 +5,21 @@ import com.dbflow5.query.select
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class PublishedConsumerTest {
     @Test
     fun generatedDatabaseAndCompanionAreAvailable() {
         assertNotNull(SmokeDatabase_Database)
-        assertNotNull(select from User where (User.name eq "Ada"))
+        // createDB registers the generated adapters. The query DSL resolves
+        // those adapters through DatabaseObjectLookup, so it must run after
+        // the database is initialized, just like in a real consumer.
         val db = openSmokeDatabase(DBPlatformSettings())
         try {
             assertEquals("Smoke", db.databaseName)
+            db.writableDatabase
+            assertTrue(db.isOpen)
+            assertNotNull(select from User where (User.name eq "Ada"))
         } finally {
             db.close()
         }
