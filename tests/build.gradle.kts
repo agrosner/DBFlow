@@ -130,6 +130,7 @@ dependencies {
     mockitoAgent(libs.mockito.core)
 }
 tasks.named<Test>("jvmTest") {
+    outputs.dir(layout.buildDirectory.dir("web-schema"))
     val agent = project.objects.fileCollection().from(mockitoAgent)
     inputs.files(agent).withPropertyName("mockitoAgent")
     jvmArgumentProviders.add(CommandLineArgumentProvider {

@@ -140,13 +140,13 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
 
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> viewAdapter(type: KClass<T>): ViewAdapter<T> =
-        viewAdapters.firstOrNull { it.type == type } as? ViewAdapter<T>
+        (scopedAdapters[type] ?: viewAdapters.firstOrNull { it.type == type }) as? ViewAdapter<T>
             ?: throw IllegalArgumentException("View is not registered on $databaseName")
 
     /** Only tables declared on this database participate in lookup. */
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> modelAdapter(type: KClass<T>): ModelAdapter<T> =
-        modelAdapters.firstOrNull { it.type == type } as? ModelAdapter<T>
+        (scopedAdapters[type] ?: modelAdapters.firstOrNull { it.type == type }) as? ModelAdapter<T>
             ?: throw IllegalArgumentException("Table is not registered on $databaseName")
 
     inline fun <reified T : Any> modelAdapter(): ModelAdapter<T> = modelAdapter(T::class)

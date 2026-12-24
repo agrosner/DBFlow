@@ -96,14 +96,14 @@ data class Transaction<DB : GeneratedDatabase, R : Any?>(
         } else {
             transaction.run { this@execute.execute() }
         }
-        withContext(callbackDispatcher) {
+        if (success != null || completion != null) withContext(callbackDispatcher) {
             success?.invoke(this@Transaction, result)
             complete()
         }
         Result.success(result)
     } catch (throwable: Throwable) {
         FlowLog.logError(throwable)
-        withContext(callbackDispatcher) {
+        if (error != null || completion != null) withContext(callbackDispatcher) {
             error?.invoke(this@Transaction, throwable)
             complete()
         }

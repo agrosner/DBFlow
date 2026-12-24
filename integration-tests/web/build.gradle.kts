@@ -2,6 +2,11 @@ plugins {
     kotlin("multiplatform") version "2.5.0"
 }
 
+val sharedModels by tasks.registering(Sync::class) {
+    from("../../tests/src/commonMain/kotlin/com/dbflow5/test/SimpleModel.kt")
+    into(layout.buildDirectory.dir("shared-models"))
+}
+
 kotlin {
     js {
         browser()
@@ -15,6 +20,7 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir("../../core/src/commonMain/kotlin")
+            kotlin.srcDir(sharedModels)
             dependencies {
                 implementation("androidx.sqlite:sqlite-web:2.7.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")

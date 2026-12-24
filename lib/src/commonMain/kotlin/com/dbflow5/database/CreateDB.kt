@@ -31,5 +31,5 @@ fun <DB : DBFlowDatabase<DB>> createDB(
 internal fun createDbNotRewritten(type: KClass<*>): Nothing =
     throw IllegalStateException(
         "createDB(${type.simpleName}) was not rewritten by the DBFlow compiler plugin. " +
-            "Apply the com.dbflow5 Gradle plugin."
+            "Apply the io.github.agrosner.dbflow5 Gradle plugin."
     )

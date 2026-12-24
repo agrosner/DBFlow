@@ -1,5 +1,6 @@
 package com.dbflow5.web
 
+import com.dbflow5.test.SimpleModel
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.*
@@ -9,9 +10,19 @@ import kotlinx.coroutines.flow.toList
 fun main() {
     MainScope().launch {
         try {
+            if (window.location.search.contains("storage-denied")) {
+                val error = runCatching { BrowserDatabase.open("denied.db") }.exceptionOrNull()
+                check(error != null) { "Opening denied storage must fail" }
+                document.title = "passed"
+                return@launch
+            }
             val persistent = window.location.search.contains("persistent")
             val db = BrowserDatabase.open(if (persistent) "browser.db" else ":memory:")
             try {
+                if (persistent) {
+                    val failure = runCatching { BrowserDatabase.open("browser.db") }.exceptionOrNull()
+                    check(failure != null) { "Concurrent storage owner was accepted" }
+                }
                 checkDatabase(db, persistent)
             } finally {
                 db.close()
@@ -36,6 +47,10 @@ private suspend fun checkDatabase(db: BrowserDatabase, persistent: Boolean) = co
         return@coroutineScope
     }
     db.write {
+        execute(checkNotNull(document.getElementById("schema")?.textContent))
+        val model = SimpleModel("D'Angelo")
+        execute("INSERT INTO SimpleModel(name) VALUES (?)") { bindText(1, model.name) }
+        check(query("SELECT name FROM SimpleModel") { SimpleModel(getText(0)) }.single() == model)
         execute("CREATE TABLE entries(id INTEGER PRIMARY KEY, payload BLOB)")
         execute("PRAGMA user_version = 1")
     }
