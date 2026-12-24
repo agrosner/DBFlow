@@ -74,6 +74,12 @@ internal class BrowserDatabase private constructor(
 
     fun <T> observe(block: suspend Session.() -> T) = version.map { read(block) }
 
+    // Exercise recovery after the worker disappears without closing SQLite.
+    internal suspend fun terminateWorkerForTest() = lock.withLock {
+        closed = true
+        worker.terminate()
+    }
+
     suspend fun close() = lock.withLock {
         if (!closed) {
             closed = true

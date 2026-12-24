@@ -38,23 +38,47 @@ const serve = async target => {
     return server;
 };
 
+// Probe inside a dedicated worker, where SQLite accesses storage.
+async function supportsOpfs(page) {
+    return page.evaluate(() => new Promise((resolve, reject) => {
+        const script = "postMessage(!!(navigator.storage?.getDirectory && self.FileSystemFileHandle?.prototype.createSyncAccessHandle))";
+        const url = URL.createObjectURL(new Blob([script], {type: "text/javascript"}));
+        const worker = new Worker(url);
+        worker.onerror = reject;
+        worker.onmessage = ({data}) => {
+            worker.terminate();
+            URL.revokeObjectURL(url);
+            resolve(data);
+        };
+    }));
+}
+
 let failed = false;
 for (const target of ["js", "wasmJs"]) {
     const server = await serve(target);
     try {
         for (const engine of [chromium, firefox, webkit]) {
-            const browser = await engine.launch();
+            const browser = await engine.launchPersistentContext("");
             try {
                 const page = await browser.newPage();
                 page.on("pageerror", error => console.error(error.message));
                 page.on("requestfailed", request => console.error(request.url(), request.failure()));
                 page.on("console", message => console.log(message.text()));
-                for (const test of ["memory", "persistent", "persistent-reload", "storage-denied"]) {
+                async function run(test) {
                     console.log(target, engine.name(), test);
                     server.denyStorage = test === "storage-denied";
-                    await page.goto("http://127.0.0.1:" + server.address().port + "/?" + test);
+                    await page.goto("http://localhost:" + server.address().port + "/?" + test);
                     await page.waitForFunction(() => ["passed", "failed"].includes(document.title));
                     if (await page.title() !== "passed") throw Error("Database check failed");
+                }
+                await run("memory");
+                await run("storage-denied");
+                if (engine === webkit && !await supportsOpfs(page)) {
+                    console.warn(target, "WebKit lacks worker OPFS. Checking the unsupported-storage error.");
+                    await run("storage-denied-native");
+                } else {
+                    await run("persistent");
+                    await run("persistent-reload");
                 }
             } catch (error) {
                 failed = true;

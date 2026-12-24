@@ -12,7 +12,7 @@ fun main() {
         try {
             if (window.location.search.contains("storage-denied")) {
                 val error = runCatching { BrowserDatabase.open("denied.db") }.exceptionOrNull()
-                check(error != null) { "Opening denied storage must fail" }
+                check(error?.message?.contains("Persistent storage unavailable") == true) { "Expected a storage error" }
                 document.title = "passed"
                 return@launch
             }
@@ -24,6 +24,7 @@ fun main() {
                     check(failure != null) { "Concurrent storage owner was accepted" }
                 }
                 checkDatabase(db, persistent)
+                if (persistent && !window.location.search.contains("reload")) db.terminateWorkerForTest()
             } finally {
                 db.close()
             }

@@ -4,16 +4,22 @@ let nextId = 0;
 const statements = new Map();
 
 async function acquirePool() {
-    if (!navigator.storage?.getDirectory || !navigator.locks) throw Error("Persistent storage unavailable");
-    await new Promise((resolve, reject) => {
-        navigator.locks.request("dbflow-opfs", { ifAvailable: true }, lock => {
-            if (!lock) return reject(Error("Database in use"));
-            return new Promise(release => {
-                releaseLock = release;
-                resolve();
-            });
-        }).catch(reject);
-    });
+    if (!navigator.storage?.getDirectory || !self.FileSystemFileHandle?.prototype.createSyncAccessHandle) {
+        throw Error("Persistent storage unavailable");
+    }
+    // OPFS exclusive sync access handles also prevent a second pool from
+    // opening the same files. Use Web Locks for an early, clearer error.
+    if (navigator.locks) {
+        await new Promise((resolve, reject) => {
+            navigator.locks.request("dbflow-opfs", { ifAvailable: true }, lock => {
+                if (!lock) return reject(Error("Database in use"));
+                return new Promise(release => {
+                    releaseLock = release;
+                    resolve();
+                });
+            }).catch(reject);
+        });
+    }
     pool = await sqlite.installOpfsSAHPoolVfs({ name: "dbflow-opfs", directory: "/dbflow" });
 }
 
