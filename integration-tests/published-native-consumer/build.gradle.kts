@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.testing.AbstractTestTask
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     kotlin("multiplatform")
     id("io.github.agrosner.dbflow5")
@@ -18,5 +21,16 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
+    }
+}
+
+// Print the actual assertion/exception and stack trace in CI, even if the
+// test report on the ephemeral runner is unavailable.
+tasks.withType<AbstractTestTask>().configureEach {
+    testLogging {
+        events("failed", "skipped")
+        exceptionFormat = TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
     }
 }
