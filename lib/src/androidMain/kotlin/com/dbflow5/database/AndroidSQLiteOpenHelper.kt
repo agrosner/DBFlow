@@ -31,6 +31,11 @@ class AndroidSQLiteOpenHelper(
     private val _databaseName = generatedDatabase.databaseFileName
 
     init {
+        val settings = (generatedDatabase as? DBFlowDatabase<*>)?.settings
+        if (settings != null && !settings.inMemory) {
+            setWriteAheadLoggingEnabled(settings.journalMode.adjustIfAutomatic(settings.platformSettings) ==
+                com.dbflow5.config.JournalMode.WriteAheadLogging)
+        }
         generatedDatabase.openHelperName?.let { databaseHelperDelegate.movePrepackagedDB(it, it) }
     }
 
@@ -51,7 +56,7 @@ class AndroidSQLiteOpenHelper(
         get() = openedDatabase?.isOpen ?: false
 
     override fun setWriteAheadLoggingEnabled(enabled: Boolean, connection: DatabaseConnection) {
-        setWriteAheadLoggingEnabled(enabled)
+        if (!generatedDatabase.isInMemory) setWriteAheadLoggingEnabled(enabled)
     }
 
     /**

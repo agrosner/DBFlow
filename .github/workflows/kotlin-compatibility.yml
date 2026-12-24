@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: compatibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   compiler-and-runtime:
     runs-on: ubuntu-latest
@@ -25,7 +29,7 @@ jobs:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
-      - run: ./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - run: ./gradlew :compiler:allTests :tests:jvmTest :sqlcipher:assembleDebug --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
 
   publication:
     runs-on: xcode-27

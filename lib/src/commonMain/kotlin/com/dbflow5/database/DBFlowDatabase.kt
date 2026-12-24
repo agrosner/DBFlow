@@ -290,17 +290,22 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
         }
     }
 
-    /**
-     * Saves the database as a backup on the [enqueueScope]. This will
-     * create a THIRD database to use as a backup to the backup in case somehow the overwrite fails.
-     *
-     * @throws java.lang.IllegalStateException if [Database.backupEnabled]
-     * or [Database.consistencyCheckEnabled] is not enabled.
-     */
+    /** Prefer [createBackup] when the caller needs to observe completion or errors. */
     fun backupDatabase() {
-        enqueueScope.launch {
-            openHelper.backupDB()
-        }
+        enqueueScope.launch { createBackup() }
+    }
+
+    /** SQLite snapshots include committed changes still in the WAL. */
+    suspend fun createBackup() = kotlinx.coroutines.withContext(transactionDispatcher.dispatcher) {
+        closeLock.withLock { check(!isInTransaction) { "Cannot back up during a transaction" } }
+        openHelper.backupDB()
+    }
+
+    /** Close every connection first. A missing backup returns false. */
+    fun restoreBackup(): Boolean = closeLock.withLock {
+        check(!isOpen) { "Close the database before restoring" }
+        val delegate = openHelper.delegate ?: throw UnsupportedOperationException("Restore unavailable")
+        delegate.restoreBackUp()
     }
 
     override val version: Int
