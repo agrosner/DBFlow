@@ -1,8 +1,18 @@
 # Migrations
 
-Bump `@Database(version = …)` and register migration classes. They run on open when the on-disk version is lower.
+Update the model, increase the database version and register the migration on
+`@Database`. For example, add `val email: String? = null` to `User` in version 2.
 
 ```kotlin
+import com.dbflow5.adapter.migrationAdapter
+import com.dbflow5.annotation.Database
+import com.dbflow5.annotation.Migration
+import com.dbflow5.database.DBFlowDatabase
+import com.dbflow5.database.scope.MigrationScope
+import com.dbflow5.query.migration.ColumnAlter
+import com.dbflow5.query.migration.alterTable
+import com.dbflow5.sql.SQLiteType
+
 @Database(
     version = 2,
     tables = [User::class],
@@ -11,7 +21,7 @@ Bump `@Database(version = …)` and register migration classes. They run on open
 abstract class AppDatabase : DBFlowDatabase<AppDatabase>()
 
 @Migration(version = 2, priority = 1)
-class AddEmailMigration : Migration {
+class AddEmailMigration : com.dbflow5.database.migration.Migration {
     override suspend fun MigrationScope.migrate() {
         if (!(migrationAdapter("User") hasColumn "email")) {
             (alterTable("User") addColumn ColumnAlter.Plain(
@@ -23,36 +33,24 @@ class AddEmailMigration : Migration {
 }
 ```
 
-`priority` is lowest-first when several migrations share a version.
+On a fresh install, DBFlow creates tables from the current models, then runs
+migrations from version 0 through the current version. The column check avoids
+adding `email` twice. On upgrade, DBFlow starts at the previous version plus one.
+For the same version, lower `priority` values run first.
 
-SQLite can `ALTER TABLE … RENAME` and `ADD COLUMN`. For anything else, create a new table, copy, drop, rename.
-
-## Alter helpers
-
-```kotlin
-alterTable("User") addColumn ColumnAlter.Plain("email", SQLiteType.TEXT)
-alterTable("User") dropColumn "legacy"
-alterTable("User") renameTo "Person"
-```
-
-`MigrationScope` is the only safe API during upgrade. Do not open the same database recursively from a migration.
+Use the supplied `MigrationScope`. Opening the same database inside a migration
+can trigger recursive initialization.
 
 ## SQL files
 
-Place statements in:
+DBFlow runs SQL files before Kotlin migrations for the same version. Use the
+configured database name as the directory name.
 
-```text
-assets/migrations/{DatabaseName}/{version}.sql
-```
+| Platform | Example for version 2 of `AppDatabase` |
+| --- | --- |
+| Android | `src/main/assets/migrations/AppDatabase/2.sql` in an Android module |
+| JVM | `migrations/AppDatabase/2.sql` in a listable classpath resource directory |
+| Apple | Use Kotlin migrations. The native file helper does not execute SQL scripts. |
 
-Example: `assets/migrations/AppDatabase/2.sql`
-
-Each statement ends with `;`. `--` comments must be on their own line.
-
-## Version 0
-
-`@Migration(version = 0)` runs only when the database is created, not on later upgrades.
-
-## Prepackaged files
-
-Ship a starter `.db` in assets and point the open helper at it (see tests under `PrepackagedDB`). Run migrations after copy if `version` is higher than the packaged file.
+End each SQL statement with a semicolon. Test both a clean install and an
+upgrade from a previous database. See the [prepackaged database example](../../tests/src/commonMain/kotlin/com/dbflow5/test/PrepackagedDB.kt).

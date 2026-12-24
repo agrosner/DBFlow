@@ -1,227 +1,150 @@
 # Publishing DBFlow
 
-DBFlow publishes standard Maven coordinates under `io.github.agrosner.dbflow5` using Gradle's
-`maven-publish` plugin. Build the complete distribution on a macOS host with the
-Android SDK, a JDK 17 or newer, and Xcode for Apple targets. Use one host to
-avoid duplicate root publications.
+DBFlow publishes under `io.github.agrosner.dbflow5`. The parent namespace
+`io.github.agrosner` is verified in [Central Portal](https://central.sonatype.com/publishing/namespaces)
+and has snapshots enabled.
 
-## Archive format
-
-The `core` and `lib` modules opt into
-[Kotlin archive publication](https://kotlinlang.org/docs/multiplatform/multiplatform-publish-lib-setup.html#publication-format).
-The Kotlin Gradle plugin produces the root multiplatform metadata and the
-compressed `.kar.xz` artifact (a ZIP-based Kotlin Archive wrapped in XZ) for non-JVM/Android variants. JVM JARs and Android
-AARs are still separate artifacts; Gradle module metadata chooses the right
-variant. Use Kotlin 2.5 for Apple targets and publication, even when testing
-older JVM compiler versions.
-
-The compiler plugin remains a DevKit multi-version JAR. It has separately built
-implementations for each stable compiler release in the catalog's range.
+| Goal | How to publish |
+| --- | --- |
+| Test a checkout | [Stage locally](#stage-locally) |
+| Share a development build | [Publish a snapshot](#snapshot-publishing) |
+| Release an immutable version | [Stage a release for approval](#maven-central-release-process) |
 
 ## Stage locally
 
-From the repository root:
+Use Apple Silicon with Xcode, JDK 21 and Android SDK 36 to match the full
+[CI build](../.github/workflows/kotlin-compatibility.yml). Run from the repository root.
 
 ```sh
-./gradlew :compiler:allTests :tests:jvmTest
-./gradlew publishDbflow
-```
-
-The umbrella task publishes the runtime (including core), all platform
-publications, the optional Android extensions, the compiler, and the Gradle
-plugin implementation and marker to `build/maven-repository` (an ordinary Maven
-repository; no upload). You can inspect the generated POMs, module metadata,
-archives, sources, and documentation before distributing them.
-
-To resolve these artifacts in a separate project, add the absolute path of this
-repository to **both** `pluginManagement.repositories` and
-`dependencyResolutionManagement.repositories` in its settings. For example:
-
-```kotlin
-maven { url = uri("/path/to/DBFlow/build/maven-repository") }
-```
-
-Follow [Including in a project](including-in-project.md) to apply the plugin.
-
-## Release repository
-
-To publish to a Maven-compatible release or staging URL, pass
-`-Pdbflow.publishRepositoryUrl=https://your.maven.repository/...` to the same
-umbrella task. For an authenticated repository set `DBFLOW_MAVEN_USERNAME`
-and `DBFLOW_MAVEN_PASSWORD` in the environment; for signing set
-`DBFLOW_SIGNING_KEY` (ASCII-armored PGP private key) and
-`DBFLOW_SIGNING_PASSWORD`. Do not commit credentials. Maven Central releases use the separate release
-process below rather than a Maven repository upload URL. A local publication alone does not release anything.
-
-## Maven Central release process
-
-DBFlow's Maven group and Gradle plugin marker use `io.github.agrosner.dbflow5`,
-under the `io.github.agrosner` Central namespace. Before the first release,
-verify this namespace in the [Central Portal](https://central.sonatype.com/)
-by creating the temporary public GitHub repository specified by the verification
-challenge. Do not publish under unverified coordinates. Kotlin source packages
-and the internal compiler plugin ID remain unchanged.
-
-1. Generate a Central Portal user token (separate from your login password).
-2. Generate a PGP signing key, and distribute the public key to a public key
-   server such as `keyserver.ubuntu.com` (the Central validation service must
-   be able to verify signatures). Export the private key in ASCII-armored form
-   for the CI secret. See the [official publishing tutorial](https://kotlinlang.org/docs/multiplatform/multiplatform-publish-libraries-to-maven.html).
-3. In the GitHub repository **Settings → Environments**, create an environment
-   named `maven-central`. Restrict deployments to `master` and configure
-   required reviewers if available. Add these four environment secrets:
-   - `CENTRAL_USERNAME`: the Central Portal token username
-   - `CENTRAL_PASSWORD`: the Central Portal token password
-   - `DBFLOW_SIGNING_KEY`: ASCII-armored PGP private key
-   - `DBFLOW_SIGNING_PASSWORD`: the signing key passphrase (empty for an unencrypted key)
-4. Choose an unpublished, non-SNAPSHOT release version in `gradle.properties`.
-   The version is immutable after publication. Merge the release version into
-   `master`.
-5. In GitHub Actions, run **Stage release on Maven Central** manually on
-   `master` and enter that exact version. The workflow runs the compiler
-   and runtime tests, builds every target on an Apple Silicon host, signs
-   the artifacts, verifies the Maven-layout bundle and tests published consumers.
-6. The workflow uploads one deployment bundle with
-   [Central Portal API](https://central.sonatype.org/publish/publish-portal-api/)
-   `USER_MANAGED` publishing. It waits for Central to validate the bundle; it
-   does **not** publish publicly. Review the deployment and select Publish in
-   Central Portal when ready.
-
-For local signing and bundle creation, first stage into a clean repository:
-
-```sh
-# Set DBFLOW_SIGNING_KEY and DBFLOW_SIGNING_PASSWORD securely in the environment.
-./gradlew publishDbflow
-python3 scripts/central_bundle.py --repository build/maven-repository \
-  --output build/central-bundle.zip --version 5.0.0-alpha2
-```
-
-Upload that ZIP at [Central Portal Deployments](https://central.sonatype.com/publishing/deployments)
-if not using CI. It contains POMs, sources, documentation, Kotlin archives,
-platform artifacts, signatures and checksums, but not mutable repository metadata.
-
-After the deployment is **PUBLISHED**, consumers can use `mavenCentral()` in
-both settings repository blocks and apply plugin `io.github.agrosner.dbflow5` at the published
-version. No JitPack repository or local composite build is needed.
-
-## Snapshot publishing
-
-Snapshots are mutable development builds, not releases. Sonatype currently
-retains them for 90 days and does not run release validation. To enable them,
-open [Central Portal Namespaces](https://central.sonatype.com/publishing/namespaces),
-find the verified `io.github.agrosner` namespace, choose **Enable SNAPSHOTs**
-from its menu, and confirm. See [Central Portal's snapshot documentation](https://central.sonatype.org/publish/publish-portal-snapshots/).
-
-Use a version ending in `-SNAPSHOT` (for example, `5.0.0-alpha3-SNAPSHOT`).
-Unlike immutable releases, snapshots are deployed directly with Gradle's
-`maven-publish` plugin rather than uploaded as a release bundle.
-
-On macOS, with the same JDK, Android SDK and Xcode requirements as a release:
-
-1. Load the Central Portal **user token** username/password securely into the
-   `DBFLOW_MAVEN_USERNAME` and `DBFLOW_MAVEN_PASSWORD` environment variables
-   (for CI, map the existing `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` secrets
-   to these variables). Never place their values in the repository, shell
-   history, workflow source, or logs.
-2. Run the compiler and runtime tests. Stage locally and verify the snapshot
-   consumers before uploading:
-
-```bash
 ./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache
-
-./gradlew publishDbflow --no-configuration-cache \
-  -Pversion=5.0.0-alpha3-SNAPSHOT
-
-gradle -p integration-tests/published-consumer clean test \
-  -PkotlinVersion=2.5.0 -PdbflowVersion=5.0.0-alpha3-SNAPSHOT \
-  -PdbflowRepository="$PWD/build/maven-repository"
+./gradlew publishDbflow --no-configuration-cache
 ```
 
-   The standalone consumer must resolve from the staged repository, not a
-   local composite build. Use a compatible Gradle installation (9.4.1).
+With no repository URL override, `publishDbflow` writes to `build/maven-repository`.
+It includes the runtime, Android integrations, compiler, Gradle plugin and plugin
+marker. Local staging requires no credentials.
 
-3. Publish the same version from the same checkout to the official Central
-   snapshot endpoint. PGP signing is optional for snapshots; the same signing
-   environment variables can be used.
-
-```bash
-./gradlew publishDbflow --no-configuration-cache \
-  -Pversion=5.0.0-alpha3-SNAPSHOT \
-  -Pdbflow.publishRepositoryUrl=https://central.sonatype.com/repository/maven-snapshots/
-```
-
-Gradle rejects a non-snapshot version or missing token variables when targeting
-this endpoint. Do not use debug logging or shell tracing while publishing.
-
-The `publishDbflow` task includes the Gradle plugin marker and its
-implementation, the compiler, the runtime, and every platform publication.
-It uses the same version in the included Gradle plugin build. Do not run the
-release ZIP validator or upload a release bundle for a snapshot.
-
-### Consuming snapshots
-
-In your consumer's `settings.gradle.kts`, add a restricted snapshot repository
-to **both** repository blocks. The plugin marker and all DBFlow module
-coordinates are under the same group:
+To use these artifacts in another project, put the following entry first in
+both [repository blocks](including-in-project.md#settings) and use the version
+from [gradle.properties](../gradle.properties).
 
 ```kotlin
-pluginManagement {
-    repositories {
-        maven {
-            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-            mavenContent { snapshotsOnly() }
-            content { includeGroup("io.github.agrosner.dbflow5") }
-        }
-        gradlePluginPortal()
-        mavenCentral()
-        google()
-    }
-}
-dependencyResolutionManagement {
-    repositories {
-        maven {
-            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-            mavenContent { snapshotsOnly() }
-            content { includeGroup("io.github.agrosner.dbflow5") }
-        }
-        mavenCentral()
-        google()
-    }
-}
+maven { url = uri("/absolute/path/to/DBFlow/build/maven-repository") }
 ```
 
-Then apply the Gradle plugin at the exact snapshot version:
-
-```kotlin
-plugins {
-    id("io.github.agrosner.dbflow5") version "5.0.0-alpha3-SNAPSHOT"
-}
-```
-
-The plugin automatically adds the matching runtime. Use
-`./gradlew --refresh-dependencies` to re-resolve updated snapshot builds when
-necessary. Do not use snapshot dependencies for reproducible production releases.
+For another Maven repository, pass its HTTPS URL via `-Pdbflow.publishRepositoryUrl`.
+Use the [snapshot token variables](#snapshot-publishing) for authenticated uploads.
 
 ## Compatibility testing
 
-A standalone consumer fixture verifies the published Gradle plugin marker,
-the compiler artifact, and the runtime with no project substitution. After
-staging, run it with a compatible Gradle installation, e.g.:
+Use Gradle 9.4.1 for the standalone JVM consumer and the repository wrapper for
+the Apple consumer. If you staged a snapshot, replace the first line with its version.
 
 ```sh
+version=$(sed -n 's/^version=//p' gradle.properties)
+repo="$PWD/build/maven-repository"
+
 for kotlin in 2.4.0 2.4.10 2.4.20 2.4.21 2.5.0; do
   gradle -p integration-tests/published-consumer clean test \
-    -PkotlinVersion="$kotlin" -PdbflowVersion=5.0.0-alpha2 \
-    -PdbflowRepository="$PWD/build/maven-repository" || exit 1
+    -PkotlinVersion="$kotlin" -PdbflowVersion="$version" \
+    -PdbflowRepository="$repo" || exit 1
 done
+
+./gradlew -p integration-tests/published-native-consumer \
+  compileKotlinIosArm64 compileKotlinIosSimulatorArm64 macosArm64Test \
+  --no-configuration-cache -PkotlinVersion=2.5.0 \
+  -PdbflowVersion="$version" -PdbflowRepository="$repo"
 ```
 
-The compiler tests use the same packaged, multi-version DevKit JAR against
-all registered versions, without skipping metadata checks. The current
-matrix is 2.4.0, 2.4.10, 2.4.20, 2.4.21 and 2.5.0. Kotlin 2.1 is outside
-the DevKit support window; Kotlin 2.2/2.3 would require auditing newer tooling
-and runtime dependencies before adding them to the matrix.
+These projects resolve the staged plugin and library without project substitution.
+CI compiles both iOS targets and runs the database test on macOS.
 
-The Apple consumer fixture resolves the same staged publications (including
-the Kotlin archives), compiles both iOS targets and runs the macOS database
-smoke test. The publication CI job uses Kotlin 2.5 on an Apple Silicon host.
+## Archive format
+
+The Kotlin Gradle plugin publishes [Kotlin Archives](https://kotlinlang.org/docs/multiplatform/multiplatform-publish-lib-setup.html#publication-format)
+for `core` and `lib`. Each root publication has a `.kar.xz` file containing
+multiplatform metadata and native libraries. JVM JARs and Android AARs remain
+separate. Gradle selects the variant automatically.
+
+## Snapshot publishing
+
+Choose a version ending in `-SNAPSHOT`. Stage it locally and run the
+[consumer checks](#compatibility-testing) with the same version.
+
+```sh
+version=5.0.0-alpha3-SNAPSHOT
+./gradlew publishDbflow --no-configuration-cache -Pversion="$version"
+```
+
+Load the Central Portal user token into `DBFLOW_MAVEN_USERNAME` and
+`DBFLOW_MAVEN_PASSWORD` through your secret manager. Keep credentials out of
+source files, shell history and logs. Upload directly to the snapshot repository.
+
+```sh
+./gradlew publishDbflow --no-configuration-cache -Pversion="$version" \
+  -Pdbflow.publishRepositoryUrl=https://central.sonatype.com/repository/maven-snapshots/
+```
+
+Snapshots bypass the release ZIP and approval workflow. They can change under
+the same version and [Sonatype currently retains them for 90 days](https://central.sonatype.org/publish/publish-portal-snapshots/).
+
+### Consuming snapshots
+
+Add this entry to both `pluginManagement.repositories` and
+`dependencyResolutionManagement.repositories` in `settings.gradle.kts`.
+Keep the regular [release repositories](including-in-project.md#settings).
+
+```kotlin
+maven {
+    url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+    mavenContent { snapshotsOnly() }
+    content { includeGroup("io.github.agrosner.dbflow5") }
+}
+```
+
+Set the [catalog version](including-in-project.md#version-catalog) to the
+published snapshot, for example `5.0.0-alpha3-SNAPSHOT`. Run
+`./gradlew build --refresh-dependencies` to pick up a newer build of that version.
+
+## Maven Central release process
+
+### One-time setup
+
+Create the GitHub environment `maven-central` under **Settings → Environments**.
+Restrict deployments to `master` and add these environment secrets.
+
+| Secret | Value |
+| --- | --- |
+| `CENTRAL_USERNAME` | Central Portal user token username |
+| `CENTRAL_PASSWORD` | Central Portal user token password |
+| `DBFLOW_SIGNING_KEY` | ASCII-armored private PGP key |
+| `DBFLOW_SIGNING_PASSWORD` | Signing key passphrase, if applicable |
+
+[Publish the public key](https://central.sonatype.org/publish/requirements/gpg/)
+so Central can verify the signatures. Keep the private key and token values
+out of the repository.
+
+### Stage and approve a release
+
+1. Set an unused release version in `gradle.properties` on `master`.
+2. In GitHub Actions, run [Stage release on Maven Central](../.github/workflows/maven-central.yml)
+   on `master`. Enter the exact version from step 1.
+3. The workflow tests the library, signs the publications, checks the ZIP and
+   runs the standalone consumers. It uploads the bundle in `USER_MANAGED` mode.
+4. When Central reports `VALIDATED`, review the [deployment](https://central.sonatype.com/publishing/deployments)
+   and choose **Publish**. Once published, confirm a clean project can resolve
+   the plugin and runtime using the [release settings](including-in-project.md#settings).
+
+### Local release validation
+
+To inspect the ZIP before uploading, start with an empty staging directory and
+load the two signing variables securely. From the repository root, run
+
+```sh
+./gradlew publishDbflow --no-configuration-cache
+python3 scripts/central_bundle.py --repository build/maven-repository \
+  --output build/central-bundle.zip --version "$(sed -n 's/^version=//p' gradle.properties)"
+```
+
+The [pull request workflow](../.github/workflows/kotlin-compatibility.yml)
+uses a temporary signing key and a local repository. It never uploads to Central.

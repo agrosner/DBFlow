@@ -1,102 +1,73 @@
 # Databases
 
-## Declare
+List each table, view, query model and migration on the database that owns it.
+[Getting started](../gettingstarted.md) shows a minimal schema.
 
 ```kotlin
 @Database(
-    version = 1,
+    version = 2,
     foreignKeyConstraintsEnforced = true,
-    tables = [User::class, Post::class],
+    tables = [User::class, Author::class, Blog::class],
     views = [AuthorView::class],
-    queries = [UserNameQuery::class],
+    queries = [AuthorNameQuery::class],
     migrations = [AddEmailMigration::class],
 )
 abstract class AppDatabase : DBFlowDatabase<AppDatabase>() {
     abstract val userAdapter: ModelAdapter<User>
-    abstract val postAdapter: ModelAdapter<Post>
+    abstract val authorAdapter: ModelAdapter<Author>
+    abstract val blogAdapter: ModelAdapter<Blog>
     abstract val authorViewAdapter: ViewAdapter<AuthorView>
-    abstract val userNameQueryAdapter: QueryAdapter<UserNameQuery>
+    abstract val authorNameQueryAdapter: QueryAdapter<AuthorNameQuery>
 }
 ```
-
-The generated type is `AppDatabase_Database`. Its companion implements `DBCreator<AppDatabase>`.
-
-Default file name is the class name plus `.db` (`AppDatabase.db`). Override in settings.
-
-A table belongs to one database. List it on `@Database` (preferred) or set `@Table(database = AppDatabase::class)`.
 
 ## Open
 
-Call `createDB` — the compiler plugin rewrites it to the generated factory. Works from `commonMain`; the Gradle plugin generates sources before compilation.
+The compiler plugin rewrites `createDB<AppDatabase>` to the generated
+`AppDatabase_Database.create` factory.
+
+| Call site | Example |
+| --- | --- |
+| Shared Kotlin | `createDB<AppDatabase>(platformSettings)` |
+| Android | `createDB<AppDatabase>(context.applicationContext)` |
+| JVM or Apple | `createDB<AppDatabase>()` |
+
+The factory registers adapters before returning. Build queries such as
+`select from User` and `select from User::class` after this step. SQLite opens
+lazily on the first database operation. Access `db.writableDatabase` to open
+the connection and run pending migrations immediately.
+
+## Settings
 
 ```kotlin
-// Android
-val db = createDB<AppDatabase>(context) {
-    copy(name = "App", inMemory = false)
-}
-
-// JVM / Native
-val db = createDB<AppDatabase> {
-    copy(name = "App")
-}
-
-// Explicit platform settings (all targets)
-val db = createDB<AppDatabase>(DBPlatformSettings()) {
-    copy(name = "App")
+val db = createDB<AppDatabase>(platformSettings) {
+    copy(name = "App", inMemory = true)
 }
 ```
 
-`createDB` registers generated adapters (`User.Companion as ModelAdapter<User>`, and
-the same for views and query models) so KClass lookups such as `select from
-User::class` work after open. `select from User` uses the table companion directly
-and does not need a lookup.
-
-`DBSettings` fields you typically copy:
-
-| Field | Default | Purpose |
+| Setting | Default | Purpose |
 | --- | --- | --- |
-| `name` | database class name | File stem (must match `[A-Za-z_$][A-Za-z0-9_$]*`) |
-| `inMemory` | `false` | Tests / short-lived DBs |
-| `databaseExtensionName` | `".db"` | File suffix |
-| `journalMode` | `Automatic` | WAL on capable devices |
-| `openHelperCreator` | platform SQLite | SQLCipher or a fake in tests |
-| `databaseCallback` | `null` | Open / upgrade hooks |
-| `throwExceptionsOnCreate` | `true` | Fail fast on create errors |
+| `name` | Database class name | File stem and migration directory |
+| `databaseExtensionName` | `.db` | File suffix |
+| `inMemory` | `false` | Keep data only while the connection is open |
+| `journalMode` | `Automatic` | Select SQLite journal mode |
+| `openHelperCreator` | Platform helper | Supply a custom helper such as [SQLCipher](../advanced-usage/sqlciphersupport.md) |
+| `databaseCallback` | `null` | Receive lifecycle events |
+| `throwExceptionsOnCreate` | `true` | Propagate table creation errors |
 
-The first access to `writableDatabase` opens the file and runs migrations.
-
-```kotlin
-db.use {
-    writableDatabase // force open
-}
-```
-
-`close()` stops the dispatcher and closes the connection. `destroy()` also deletes the file.
+Call `db.close()` when the owner releases the database. `db.destroy()` also
+deletes the database file.
 
 ## Transactions
 
-```kotlin
-db.writableTransaction {
-    userAdapter.save(user)
-}
+Both transaction functions suspend and run on the database transaction dispatcher.
+A write block has the database as its receiver. A read block exposes a read-only
+scope with the database available as `db`.
 
-db.readableTransaction {
-    userAdapter.select().list()
-}
+```kotlin
+db.writableTransaction { userAdapter.save(user) }
+val users = db.readableTransaction { db.userAdapter.select().list() }
 ```
 
-Both hop to `transactionCoroutineDispatcher` (single-thread executor by default). Nested work on the same database stays on that dispatcher.
-
-Callbacks (async `Transaction` success / error) use `callbackDispatcher` (`Dispatchers.Main` on Android and JVM).
-
-## Platforms
-
-| Target | Open helper | Notes |
-| --- | --- | --- |
-| Android | `AndroidSQLiteOpenHelper` | `create(context)` needs `Context` |
-| JVM | JDBC + sqlite-jdbc | `create { }` |
-| Native | sqliter | Link `-lsqlite3` |
-
-## Multiple databases
-
-Declare a second `@Database` and create it the same way. Do not share `@Table` types across databases.
+Keep an instance of each database and pass it to the code that uses it.
+Use distinct model types for separate databases.

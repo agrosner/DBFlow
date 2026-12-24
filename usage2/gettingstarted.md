@@ -1,85 +1,66 @@
 # Getting started
 
-## 1. Database and tables
+[Apply the DBFlow plugin](including-in-project.md) first. Put the following code
+in `commonMain` for Kotlin Multiplatform or `main` for a JVM project.
 
-List every table, view, query model, and migration on `@Database`. The generated class is `{Name}_Database`.
+## Define the schema
 
 ```kotlin
-@Database(version = 1, tables = [User::class])
-abstract class AppDatabase : DBFlowDatabase<AppDatabase>() {
-    abstract val userAdapter: ModelAdapter<User>
-}
+import com.dbflow5.adapter.ModelAdapter
+import com.dbflow5.annotation.Database
+import com.dbflow5.annotation.PrimaryKey
+import com.dbflow5.annotation.Table
+import com.dbflow5.database.DBFlowDatabase
+import com.dbflow5.database.config.DBPlatformSettings
+import com.dbflow5.database.createDB
+import com.dbflow5.database.readableTransaction
+import com.dbflow5.database.writableTransaction
+import com.dbflow5.query.select
 
 @Table
 data class User(
     @PrimaryKey(autoincrement = true) val id: Int = 0,
     val name: String,
 )
+
+@Database(version = 1, tables = [User::class])
+abstract class AppDatabase : DBFlowDatabase<AppDatabase>() {
+    abstract val userAdapter: ModelAdapter<User>
+}
 ```
 
-The plugin emits `AppDatabase_Database` (a `DBCreator`) and `User` (column properties).
+The plugin generates the database implementation and column properties such as
+`User.name`. Declare an adapter property for each model you want to access through
+the database.
 
-## 2. Open the database
-
-**Android**
+## Open the database
 
 ```kotlin
-class App : Application() {
-    lateinit var db: AppDatabase
-        private set
+fun openDatabase(platform: DBPlatformSettings): AppDatabase =
+    createDB<AppDatabase>(platform) { copy(name = "App") }
+```
 
-    override fun onCreate() {
-        super.onCreate()
-        db = createDB<AppDatabase>(this) {
-            copy(name = "App")
-        }
+Pass `DBPlatformSettings(context.applicationContext)` from Android or
+`DBPlatformSettings()` from JVM or Apple code. Keep the returned instance
+for as long as you need the database. Call `db.close()` when finished.
+
+## Write and read
+
+```kotlin
+suspend fun addUser(db: AppDatabase, name: String): User =
+    db.writableTransaction {
+        userAdapter.save(User(name = name))
     }
-}
-```
 
-**JVM / Native**
-
-```kotlin
-val db = createDB<AppDatabase> {
-    copy(name = "App")
-}
-```
-
-The compiler plugin rewrites `createDB` to the generated factory. The Gradle plugin's `dbflowGenerate` task runs before every compilation, so this works from `commonMain` (see [install](including-in-project.md#generated-sources)).
-
-`create` takes a `DBSettings` copy block: name, in-memory, journal mode, open helper, dispatchers.
-
-Close with `db.close()` or `use { }`. `destroy()` closes and deletes the file.
-
-## 3. Write and read
-
-All adapter operations are `suspend` and run on the database dispatcher.
-
-```kotlin
-db.writableTransaction {
-    userAdapter.save(User(name = "Ada"))
-
-    val users = userAdapter.select().list()
-    val ada = (userAdapter.select() where (User.name eq "Ada")).single()
-}
-```
-
-`writableTransaction` is a write scope (`save`, `insert`, `update`, `delete`, plus reads). Use `readableTransaction` for reads only.
-
-## 4. Inject the database
-
-Pass `AppDatabase` (or its adapters) into repositories. Do not look up a global `FlowManager` — that API is gone.
-
-```kotlin
-class UserRepository(private val db: AppDatabase) {
-    suspend fun usersNamed(name: String): List<User> = db.writableTransaction {
-        (userAdapter.select() where (User.name eq name)).list()
+suspend fun usersNamed(db: AppDatabase, name: String): List<User> =
+    db.readableTransaction {
+        (select from User where (User.name eq name)).list()
     }
-}
 ```
 
-## Notes
+Call `openDatabase` before building a query. The generated factory registers the
+adapters used by `select from User`. The first database operation opens the SQLite
+connection.
 
-- Models can be `data class`es with `val` properties.
-- `@Table(allFields = true)` (default) maps every property. Mark the primary key. Use `@ColumnIgnore` to skip a property.
-- Main code sticks to `createDB`, `select from User`, and column properties — none of these name a generated type. Reference `*_Database` / `*_Adapter` types directly from tests or downstream modules. See [install](including-in-project.md#generated-sources).
+For a runnable example, see the [JVM consumer](../integration-tests/published-consumer)
+and [Apple consumer](../integration-tests/published-native-consumer).

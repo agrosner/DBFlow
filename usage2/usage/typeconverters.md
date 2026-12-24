@@ -1,29 +1,30 @@
 # Type converters
 
-Map a field that is not a SQLite type to one that is (`String`, number, `Blob`, …).
+Implement `TypeConverter<Data, Model>` to store a custom Kotlin value in a
+SQLite column. The database type comes first.
 
 ```kotlin
+import com.dbflow5.annotation.Column
+import com.dbflow5.annotation.PrimaryKey
+import com.dbflow5.annotation.Table
+import com.dbflow5.converter.TypeConverter
+
 data class Money(val cents: Long)
 
-@TypeConverter
-class MoneyConverter : com.dbflow5.converter.TypeConverter<Long, Money> {
+class MoneyConverter : TypeConverter<Long, Money> {
     override fun getDBValue(model: Money): Long = model.cents
     override fun getModelValue(data: Long): Money = Money(data)
 }
 
 @Table
 data class Account(
-    @PrimaryKey val id: Int = 0,
-    val balance: Money,
+    @PrimaryKey val id: Int,
+    @Column(typeConverter = MoneyConverter::class) val balance: Money,
 )
 ```
 
-The annotation registers the converter globally. Both methods are non-null; handle nullability in the model property instead.
+This converter applies to `balance`. Both conversion methods take non-null
+values. Declare the model property nullable if it can be absent.
 
-Do not convert:
-
-- Parameterized types (`List<T>`)
-- One custom type into another custom type (chain two converters if you must)
-- A `@Table` type (use `@ForeignKey`)
-
-`allowedSubtypes` on `@TypeConverter` registers the same converter for subclasses.
+See the [converter examples](../../tests/src/commonMain/kotlin/com/dbflow5/test/TypeConvertedModels.kt)
+for enum and custom primary key conversions.

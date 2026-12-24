@@ -1,5 +1,7 @@
 # Views
 
+This view uses the column names from the [Author table](relationships.md#foreign-key).
+
 ```kotlin
 @ModelView("SELECT `id` AS `authorId`, `first_name` || ' ' || `last_name` AS `authorName` FROM `Author`")
 data class AuthorView(
@@ -17,7 +19,7 @@ abstract class AppDatabase : DBFlowDatabase<AppDatabase>() {
 
 ```kotlin
 db.readableTransaction {
-    authorViewAdapter.select().list()
+    db.authorViewAdapter.select().list()
 }
 ```
 

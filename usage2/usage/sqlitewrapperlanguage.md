@@ -1,54 +1,32 @@
 # Query language
 
-Infix builders on adapters. Call `.list()`, `.single()`, or `.execute()` in a transaction.
+Build queries from an adapter. Read `.query` to inspect the SQL without
+executing it. The examples use the [getting started schema](../gettingstarted.md).
 
-## Select
+## Filters and ordering
 
 ```kotlin
-userAdapter.select()
-userAdapter.select(User.id, User.name)
-userAdapter.select().distinct()
+import com.dbflow5.database.readableTransaction
+import com.dbflow5.query.operations.like
+import com.dbflow5.query.orderBy
+import com.dbflow5.query.select
 
-userAdapter.select() where (User.name eq "Ada")
-userAdapter.select() where (User.age greaterThan 18)
-userAdapter.select() where (User.name like "A%")
-userAdapter.select() where (User.id `in` listOf(1, 2, 3))
-userAdapter.select() where (
+suspend fun firstPage(db: AppDatabase): List<User> = db.readableTransaction {
+    (db.userAdapter.select()
+        where (User.name like "A%")
+        orderBy orderBy(User.id).asc()
+        limit 10 offset 0).list()
+}
+```
+
+Use parentheses to group conditions.
+
+```kotlin
+db.userAdapter.select() where (
     (User.name eq "Ada") or (User.name eq "Grace")
 )
-
-userAdapter.select() orderBy User.name.asc()
-userAdapter.select() limit 10 offset 20
-userAdapter.select() groupBy User.team
-```
-
-## Join
-
-```kotlin
-(postAdapter.select()
-    innerJoin userAdapter
-    on (Post.author_id eq User.id))
-    .list()
-```
-
-Also `leftOuterJoin`, `crossJoin`, `naturalJoin`, `using`.
-
-## Update / delete / insert
-
-```kotlin
-(userAdapter.update()
-    set (User.name eq "Grace")
-    where (User.name eq "Ada")).execute()
-
-(userAdapter.delete() where (User.name eq "Ada")).execute()
-
-userAdapter.insert(User.name.eq("Lin")).execute()
-```
-
-Conflict:
-
-```kotlin
-userAdapter.insert() or ConflictAction.REPLACE
+db.userAdapter.select() where (User.id `in` listOf(1, 2, 3))
+db.userAdapter.select(User.name).distinct()
 ```
 
 ## Operators
@@ -58,11 +36,20 @@ userAdapter.insert() or ConflictAction.REPLACE
 | `eq` / `notEq` | `=` / `!=` |
 | `greaterThan` / `greaterThanOrEq` | `>` / `>=` |
 | `lessThan` / `lessThanOrEq` | `<` / `<=` |
-| `like` / `notLike` / `glob` / `match` | `LIKE` / `GLOB` / `MATCH` |
-| `` `in` `` / `notIn` | `IN` |
+| `like` / `notLike` / `glob` / `match` | `LIKE` / `NOT LIKE` / `GLOB` / `MATCH` |
+| `` `in` `` / `notIn` | `IN` / `NOT IN` |
 | `between` | `BETWEEN` |
 | `and` / `or` | `AND` / `OR` |
-| `concatenate` | `\|\|` |
 | `` `as` `` | `AS` |
 
-Print SQL with `.query` on the builder (no execution).
+## Inserts and deletes
+
+```kotlin
+db.writableTransaction {
+    userAdapter.insert(User.name.eq("Lin")).execute()
+    (userAdapter.delete() where (User.name eq "Ada")).execute()
+}
+```
+
+See [writes](storingdata.md) for updates and [query models](../advanced-usage/querymodels.md)
+for a join with aliased columns.

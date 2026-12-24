@@ -7,18 +7,17 @@ A table is a Kotlin class with `@Table` and at least one `@PrimaryKey`.
 data class User(
     @PrimaryKey(autoincrement = true) val id: Int = 0,
     val name: String,
-    val email: String?,
+    val email: String? = null,
 )
 ```
 
 Register it on `@Database(tables = [User::class])`.
 
-Generated:
+## Generated code
 
-- **`User.Companion`** — column properties (`User.name`), `select from User`, and the
-  `ModelAdapter<User>` used at runtime (`User.Companion as ModelAdapter<User>`)
+- **`User.Companion`** — column properties (`User.name`), `select from User`, and the runtime adapter
 - **`User_Adapter.kt`** — internal helpers (`TableOps`, binders, property getters) wired into the companion
-- **`userAdapter`** — abstract `val` on your database class; the generated `create()` passes the companion
+- **`userAdapter`** — declare this abstract property on your database to access the adapter directly
 
 You do not reference `*_Table` types or adapter delegate objects in app code.
 
@@ -47,11 +46,11 @@ Nullability is respected. Non-null properties are not assigned `null` from a cur
 - Types with a [TypeConverter](typeconverters.md)
 - Other tables only as `@ForeignKey` (or `@PrimaryKey` + `@ForeignKey`)
 
-Not supported as columns: `List`, `Map`, or other generic containers. Use a related table.
+Use a related table for collections that need to be queried independently.
 
 ## Primary keys
 
-One or more `@PrimaryKey`. Autoincrement: `@PrimaryKey(autoincrement = true)` — only one, and do not mix with other primary keys.
+Mark each key column with `@PrimaryKey`. Use `@PrimaryKey(autoincrement = true)` only for a single integer key.
 
 ```kotlin
 @Table
@@ -71,7 +70,7 @@ data class User(
 )
 ```
 
-Composite unique:
+To enforce uniqueness across two columns, give them the same group number.
 
 ```kotlin
 @Table(
@@ -88,50 +87,25 @@ data class Enrollment(
 
 ## Defaults
 
-`@Column(defaultValue = "…")` is the SQL default used when the property is `null` on save — not a Kotlin constructor default.
+Use `@Column(defaultValue = "…")` to supply a value when saving a null field. Kotlin constructor defaults apply when creating the model.
 
 ## FTS
 
 `@Fts3` / `@Fts4` mark virtual tables. See the [SQLite FTS docs](https://www.sqlite.org/fts3.html).
 
-## Temporary / deferred create
+## Temporary tables
 
 ```kotlin
 @Table(temporary = true, createWithDatabase = false)
 data class Scratch(@PrimaryKey val id: Int)
 ```
 
-`createWithDatabase = false` keeps the generated adapter but does not `CREATE TABLE` at open (legacy tables for migrations).
+Set `createWithDatabase = false` to generate the adapter and skip table creation when the database opens.
 
 ## Constructor
 
-A no-arg constructor is required for codegen. `data class` properties need defaults when they are not nullable, or supply a secondary constructor. `val` properties are fine.
+DBFlow supports primary constructors with required parameters and immutable `val` properties. Give ignored constructor parameters defaults so DBFlow can construct the model from a row.
 
-## Model companions
+## Column names
 
-The compiler plugin adds a companion object to each `@Table`, `@ModelView`, and `@Query` class:
-
-```kotlin
-@Table
-data class User(@PrimaryKey val id: Int, val name: String)
-
-// Generated conceptually:
-// companion object : ModelAdapterImpl<User>(), AdapterCompanion<User> {
-//     val name: PropertyStart<String, User>  // column property
-// }
-```
-
-Use `User.name` in `where`, `set`, and `insert` clauses. Use `userAdapter` (or
-`User.Companion as ModelAdapter<User>`) for `save`, `select`, and other adapter
-operations. Both refer to the same runtime object.
-
-`@Query` and `@ModelView` companions extend `QueryAdapterImpl` and
-`ViewAdapterImpl` respectively.
-
-### `DBRepresentable.name` vs column `name`
-
-`DBRepresentable.name` is the quoted SQL table or view name (for example `` `User` ``).
-When a column is also called `name`, read the table name with `sqlName()` if you
-are working with a raw `DBRepresentable` reference. Query DSL code uses
-`sqlName()` internally, so `userAdapter.createIndexOn(…, User.name)` and similar
-calls behave as expected.
+Use `User.name` for the column and `db.userAdapter.sqlName()` for the quoted SQL table name.

@@ -1,9 +1,8 @@
 # Table of contents
 
-* [README](README.md)
+* [DBFlow](README.md)
 * [Usage](usage2/README.md)
   * [Including in a project](usage2/including-in-project.md)
-  * [Publishing DBFlow](usage2/publishing.md)
   * [Getting started](usage2/gettingstarted.md)
   * [Databases](usage2/usage/databases.md)
   * [Models](usage2/usage/models.md)
@@ -22,4 +21,6 @@
   * [Android extras](usage2/android.md)
   * [R8 / ProGuard](usage2/proguard.md)
   * [5.0 migration](usage2/5.0-migration-guide.md)
-* [Issue template](issue_template.md)
+* [Publishing DBFlow](usage2/publishing.md)
+  * [Releases](usage2/publishing.md#maven-central-release-process)
+  * [Snapshots](usage2/publishing.md#snapshot-publishing)

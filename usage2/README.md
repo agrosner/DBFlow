@@ -1,32 +1,15 @@
-# Usage
+# Using DBFlow
 
-DBFlow maps Kotlin types to SQLite. You declare a `@Database` and `@Table`s. The compiler plugin generates:
+Start with [installation](including-in-project.md) and [your first database](gettingstarted.md).
+The examples use an `AppDatabase` with a `User` table and a `userAdapter` property.
 
-- `{Name}_Database` — concrete database + `DBCreator`
-- Model companions — `User.name` column properties, `select from User`, and the
-  runtime `ModelAdapter` (`User.Companion as ModelAdapter<User>`)
-- `{Name}_Adapter` helpers — internal `TableOps`, binders, and property getters wired into companions
-
-Work through generated **adapters** on the database instance. Reads and writes are **suspend** and run on the database’s transaction dispatcher.
-
-```kotlin
-db.writableTransaction {
-    userAdapter.save(User(name = "Ada"))
-    val ada = (userAdapter.select() where (User.name eq "Ada")).single()
-}
-```
-
-## Concepts
-
-| Topic | Notes |
+| Task | Guide |
 | --- | --- |
-| [Install](including-in-project.md) | Gradle plugin, version catalog, generated sources |
-| [Databases](usage/databases.md) | Open, settings, platforms |
-| [Models](usage/models.md) | Tables, keys, columns |
-| [Writes](usage/storingdata.md) | `save` / `insert` / `update` / `delete` |
-| [Queries](usage/retrieval.md) | `select()`, `list()`, `single()` |
-| [Relationships](usage/relationships.md) | Foreign keys, one-to-many, many-to-many |
-| [Migrations](usage/migrations.md) | Versioned schema changes |
-| [Observability](usage/observability.md) | `Flow` on table changes |
-
-Android-only extras: [LiveData, Paging, RxJava](android.md), [SQLCipher](advanced-usage/sqlciphersupport.md).
+| Configure a connection or transaction | [Databases](usage/databases.md) |
+| Define a schema | [Models](usage/models.md), [relationships](usage/relationships.md), [indexes](advanced-usage/indexing.md) |
+| Change an existing schema | [Migrations](usage/migrations.md) |
+| Work with rows | [Writes](usage/storingdata.md), [queries](usage/retrieval.md), [query language](usage/sqlitewrapperlanguage.md) |
+| Map custom results | [Views](usage/modelviews.md), [query models](advanced-usage/querymodels.md), [type converters](usage/typeconverters.md) |
+| React to changes | [Flow](usage/observability.md), [Android integrations](android.md) |
+| Encrypt an Android database | [SQLCipher](advanced-usage/sqlciphersupport.md) |
+| Upgrade an existing app | [DBFlow 5 migration](5.0-migration-guide.md) |

@@ -1,21 +1,21 @@
 # Indexes
 
-```kotlin
-@Table(
-    indexGroups = [
-        IndexGroup(number = 1, name = "name_index"),
-        IndexGroup(number = 2, name = "created_index"),
-    ]
-)
-data class Person(
-    @Index(indexGroups = [1, 2]) @PrimaryKey val id: Int,
-    @Index(indexGroups = [1]) val firstName: String?,
-    @Index(indexGroups = [2]) val createdAt: Long?,
-)
-```
-
-Generated index properties live on `Person`. Use them with `indexedBy` when SQLite should pick that index:
+To create an index explicitly, use `createIndexOn` inside a write transaction.
 
 ```kotlin
-personAdapter.select() indexedBy Person.name_index where (Person.firstName eq "Ada")
+import com.dbflow5.database.writableTransaction
+import com.dbflow5.query.createIndexOn
+
+suspend fun indexUserNames(db: AppDatabase) {
+    db.writableTransaction {
+        userAdapter.createIndexOn(name = "user_name", property = User.name).execute()
+    }
+}
 ```
+
+The builder uses `IF NOT EXISTS` by default. Call `unique()` before
+`execute()` to create a unique index.
+
+For declarative indexes, define `IndexGroup` entries on `@Table` and assign
+columns with `@Index(indexGroups = [1])`. See the [index model](../../tests/src/commonMain/kotlin/com/dbflow5/test/IndexModel.kt)
+and [SQL tests](../../tests/src/commonTest/kotlin/com/dbflow5/test/sql/language/IndexTest.kt).

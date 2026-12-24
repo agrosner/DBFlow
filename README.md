@@ -1,97 +1,40 @@
 # DBFlow
 
-[![JitPack.io](https://img.shields.io/badge/JitPack.io-5.0.0-alpha2-red.svg?style=flat)](https://jitpack.io/#agrosner/DBFlow)
-
-A Kotlin Multiplatform SQLite library. Annotate tables and databases; a compiler plugin generates adapters and a typed query DSL.
-
-**Targets:** Android, JVM, iOS, macOS.
+DBFlow maps Kotlin classes to SQLite tables on Android, the JVM, iOS and macOS.
+Its compiler plugin generates database implementations, adapters and typed column references.
 
 ```kotlin
-@Database(version = 1, tables = [User::class])
-abstract class AppDatabase : DBFlowDatabase<AppDatabase>() {
-    abstract val userAdapter: ModelAdapter<User>
-}
-
-@Table
-data class User(
-    @PrimaryKey(autoincrement = true) val id: Int = 0,
-    val name: String,
-)
+suspend fun usersNamed(db: AppDatabase, name: String): List<User> =
+    db.readableTransaction {
+        (select from User where (User.name eq name)).list()
+    }
 ```
 
-```kotlin
-import com.dbflow5.database.createDB
+[Install DBFlow](usage2/including-in-project.md) · [Create your first database](usage2/gettingstarted.md) · [Browse the guides](SUMMARY.md)
 
-val db = createDB<AppDatabase>(context) { copy(name = "App") }
+## Installation
 
-db.writableTransaction {
-    userAdapter.save(User(name = "Ada"))
-    val users = (userAdapter.select() where (User.name eq "Ada")).list()
-}
-```
+Apply the Gradle plugin `io.github.agrosner.dbflow5` to the module that defines
+your models. It adds the runtime and compiler plugin. Kotlin imports still use
+`com.dbflow5`.
 
-## What’s included
+For a checkout of `master`, use the [local Maven repository](usage2/publishing.md#stage-locally)
+or a [composite build](usage2/including-in-project.md#from-this-repository).
+For a published version, use [Maven Central](usage2/including-in-project.md#settings)
+or the [snapshot repository](usage2/publishing.md#consuming-snapshots).
 
-| Module | Role |
-| --- | --- |
-| `lib` | Runtime, query DSL, transactions, `Flow` observers |
-| `core` | Annotations and converters (pulled in by `lib`) |
-| `compiler` + plugin `io.github.agrosner.dbflow5` | Table companions (adapters + column properties), `*_Adapter` helpers, `*_Database` |
-| `sqlcipher` | Encrypted Android databases |
-| `livedata` / `paging` / `reactive-streams` | Android extras |
+## Guides
 
-Coroutines are built into `lib`. There is no separate coroutines artifact.
+- [Models and columns](usage2/usage/models.md) · [Relationships](usage2/usage/relationships.md) · [Migrations](usage2/usage/migrations.md)
+- [Writes](usage2/usage/storingdata.md) · [Queries](usage2/usage/retrieval.md) · [Observe changes with Flow](usage2/usage/observability.md)
+- [Android integrations](usage2/android.md) · [SQLCipher](usage2/advanced-usage/sqlciphersupport.md)
+- [Migrate to DBFlow 5](usage2/5.0-migration-guide.md) · [Publish and test artifacts](usage2/publishing.md)
 
-## Docs
+## Contributing
 
-Usage lives under [`usage2/`](usage2/README.md). The table of contents is in [`SUMMARY.md`](SUMMARY.md).
+Use the Gradle wrapper, JDK 21 and Android SDK 36 to match CI. Run
+`./gradlew :compiler:allTests :tests:jvmTest` before opening a pull request
+against `master`. The Apple consumer tests run on Apple Silicon with Xcode.
 
-Published HTML: [dbflow.gitbook.io/dbflow](https://dbflow.gitbook.io/dbflow/)
-
-## Install
-
-See [Including in a project](usage2/including-in-project.md) for version catalogs, the compiler plugin, and generated sources.
-
-Quick start with a version catalog:
-
-```toml
-[plugins]
-dbflow = { id = "io.github.agrosner.dbflow5", version = "5.0.0-alpha2" }
-```
-
-```kotlin
-plugins {
-    kotlin("multiplatform")
-    alias(libs.plugins.dbflow)
-}
-```
-
-That is the whole setup. The plugin adds the `io.github.agrosner.dbflow5:lib` dependency, the
-compiler plugin, the generated-sources directory on `commonMain`, `-lsqlite3`
-linker opts for native binaries, and a `dbflowGenerate` task that keeps
-generated code in sync with your models.
-
-The [Maven Central release workflow](usage2/publishing.md#maven-central-release-process)
-stages a signed deployment for maintainer approval. Once a version is published,
-include `mavenCentral()` in both the plugin and dependency repositories. Until
-then, use a [composite build](usage2/including-in-project.md#from-this-repository)
-of this repo. For development builds, see [publishing and consuming snapshots](usage2/publishing.md#snapshot-publishing).
-
-## Contribute
-
-1. Match existing Kotlin style.
-2. Keep the change scoped to the issue.
-3. Open PRs against `master`.
-
-Build with JDK 17 or newer and the checked-in Gradle wrapper. Run the compiler
-plugin tests with `./gradlew :compiler:allTests` (DevKit versioned tests), the
-JVM integration suite with `./gradlew :tests:jvmTest`, and Android host/device
-tests with an Android SDK and emulator/device. Apple targets require macOS.
-The compiler plugin uses Kotlin's experimental Compiler Plugin DevKit. The
-stable CLI test matrix is declared by `kotlinMin` and `kotlin` in the version
-catalog (2.4.0 through 2.5.0). See [publishing and verifying artifacts](usage2/publishing.md)
-for the Kotlin archive format, platform compatibility, and release process.
-
-## Maintainers
-
-Started at [Raizlabs](https://www.raizlabs.com) / [Rightpoint](https://www.rightpoint.com). Maintained by [agrosner](https://github.com/agrosner).
+Started at [Raizlabs](https://www.raizlabs.com) / [Rightpoint](https://www.rightpoint.com).
+Maintained by [Andrew Grosner](https://github.com/agrosner).

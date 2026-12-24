@@ -1,77 +1,50 @@
 # Writes
 
-Use the generated `ModelAdapter` inside `writableTransaction`. Operations are `suspend`.
+Use `writableTransaction` for model changes. Keep the returned model when
+SQLite assigns an autoincrement ID.
 
 ```kotlin
 db.writableTransaction {
     val saved = userAdapter.save(User(name = "Ada"))
-    userAdapter.insert(User(name = "Grace"))
     userAdapter.update(saved.copy(name = "Ada Lovelace"))
+    userAdapter.insert(User(name = "Grace"))
     userAdapter.delete(saved)
 }
 ```
 
-| Method | SQL-ish behavior |
-| --- | --- |
-| `save` / `saveAll` | `INSERT OR REPLACE` |
-| `insert` / `insertAll` | `INSERT` |
-| `update` / `updateAll` | `UPDATE` by primary key |
-| `delete` / `deleteAll` | `DELETE` by primary key |
+| Single row | Batch | Operation |
+| --- | --- | --- |
+| `save` | `saveAll` | Insert or replace |
+| `insert` | `insertAll` | Insert |
+| `update` | `updateAll` | Update by primary key |
+| `delete` | `deleteAll` | Delete by primary key |
 
-Autoincrement ids are filled in on the returned model.
+Batch methods take a collection. Use `userAdapter.exists(user)` inside a
+transaction to check the primary key.
 
-Batch:
-
-```kotlin
-db.writableTransaction {
-    userAdapter.saveAll(listOf(User(name = "A"), User(name = "B")))
-}
-```
-
-## Query writes
+## Update matching rows
 
 ```kotlin
 db.writableTransaction {
     (userAdapter.update()
         set (User.name eq "Grace")
         where (User.name eq "Ada")).execute()
-
-    (userAdapter.delete() where (User.name eq "Grace")).execute()
-
-    userAdapter.insert(
-        User.name.eq("Lin"),
-    ).execute()
 }
 ```
 
-## Scopes
+Import `com.dbflow5.query.update`. Without a `where` clause, the update affects
+every row. See the [query language](sqlitewrapperlanguage.md) for other builders.
 
-```kotlin
-db.writableTransaction { /* reads + writes */ }
-db.readableTransaction { /* reads only */ }
-```
-
-Both run on the database transaction dispatcher. Prefer a transaction over many ad-hoc writes.
-
-## Async callbacks
-
-For Android callbacks instead of `suspend`:
+## Callbacks
 
 ```kotlin
 db.beginTransactionAsync {
-    userAdapter.save(User(name = "Ada"))
-}.execute(
-    success = { _, user -> },
-    error = { _, throwable -> },
+    db.userAdapter.save(User(name = "Ada"))
+}.enqueue(
+    success = { _, saved -> /* Use the saved row. */ },
+    error = { _, cause -> /* Handle the failure. */ },
 )
 ```
 
-`enqueue` queues without blocking. `cancel()` is a no-op after the work has started.
-
-## Exists
-
-```kotlin
-db.writableTransaction {
-    userAdapter.exists(user)
-}
-```
+`enqueue()` schedules work and returns immediately. `execute()` suspends until
+the transaction finishes.

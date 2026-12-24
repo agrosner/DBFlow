@@ -1,23 +1,22 @@
-# Observability
+# Observing queries
 
-`TableObserver` records table writes (via triggers) when a transaction finishes. `toFlow` re-runs a query when those tables change.
-
-```kotlin
-val users: Flow<List<User>> =
-    userAdapter.select().toFlow(db) { list() }
-```
+Use `toFlow` to run a query when collection starts and again when an observed
+table changes. The runtime includes coroutine support.
 
 ```kotlin
-(userAdapter.select() where (User.name like "A%"))
-    .toFlow(db, runQueryOnCollect = false) { singleOrNull() }
+import com.dbflow5.adapter.toFlow
+import com.dbflow5.query.select
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+
+@OptIn(ExperimentalCoroutinesApi::class)
+fun observeUsers(db: AppDatabase): Flow<List<User>> =
+    db.userAdapter.select().toFlow(db) { list() }
 ```
 
-`runQueryOnCollect = true` (default) emits immediately on collect. Set `false` if the first `single()` would throw on an empty table.
+Pass `runQueryOnCollect = false` to wait for the first change. Cancelling
+collection removes the observer. Use DBFlow transactions for writes so the
+observer receives change notifications.
 
-Writes must go through a DBFlow transaction so the observer runs. For a one-shot coroutine transaction as a `Flow`:
-
-```kotlin
-db.beginTransactionAsync { userAdapter.select().list() }.toFlow()
-```
-
-Android: [LiveData](../android.md#livedata), [Paging](../android.md#paging), [RxJava](../android.md#rxjava-3).
+`Transaction.Builder.toFlow()` runs a single transaction per collection and
+then completes. For Android alternatives, see [Android integrations](../android.md).

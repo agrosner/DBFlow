@@ -1,6 +1,7 @@
 # Query models
 
-`@Query` types are not tables. They only map a `SELECT` onto a class.
+A `@Query` class maps the result of a `SELECT` without creating a table.
+This example joins the [Author and Blog tables](../usage/relationships.md#foreign-key).
 
 ```kotlin
 @Query
@@ -20,15 +21,17 @@ abstract class AppDatabase : DBFlowDatabase<AppDatabase>() {
 }
 ```
 
+Use aliases that match the result properties. Import `innerJoin` from `com.dbflow5.query` and the generated `author_id` extension from the model package.
+
 ```kotlin
 db.readableTransaction {
-    (blogAdapter.select(
-        Blog.name.withTable() `as` "blogName",
-        Blog.author_id.withTable() `as` "authorId",
-        Blog.id.withTable() `as` "blogId",
-    ) innerJoin authorAdapter
+    (db.blogAdapter.select(
+        Blog.name.withTable().`as`("blogName"),
+        Blog.author_id.withTable().`as`("authorId"),
+        Blog.id.withTable().`as`("blogId"),
+    ) innerJoin db.authorAdapter
         on (Blog.author_id.withTable() eq Author.id.withTable()))
-        .list(authorNameQueryAdapter)
+        .list(db.authorNameQueryAdapter)
 }
 ```
 

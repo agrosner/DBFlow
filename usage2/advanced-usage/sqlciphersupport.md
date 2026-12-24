@@ -1,34 +1,25 @@
 # SQLCipher
 
-Android only (API 23+). Add the SQLCipher artifact and swap the open helper. DBFlow uses the maintained `net.zetetic:sqlcipher-android` library. The DBFlow helper API is unchanged; if you previously imported SQLCipher classes directly, migrate imports from `net.sqlcipher.database` to `net.zetetic.database.sqlcipher`. Test opening existing encrypted databases with their current passphrases before rolling out the upgrade.
-
-```toml
-dbflow-sqlcipher = { module = "io.github.agrosner.dbflow5:sqlcipher", version.ref = "dbflow" }
-```
+Add [the SQLCipher integration](../android.md) to the Android source set
+(API 23+). Pass the database passphrase at runtime.
 
 ```kotlin
-commonMain.dependencies {
-    implementation(libs.dbflow.lib)
-}
-androidMain.dependencies {
-    implementation(libs.dbflow.sqlcipher)
-}
-```
+import android.content.Context
+import com.dbflow5.database.createDB
+import com.dbflow5.sqlcipher.SQLCipherOpenHelper
 
-```kotlin
-val db = createDB<CipherDatabase>(context) {
-    copy(
-        name = "Secure",
-        openHelperCreator = SQLCipherOpenHelper.createHelperCreator(context, secret = "your-secret"),
-    )
+fun openEncryptedDatabase(context: Context, passphrase: String): AppDatabase {
+    val app = context.applicationContext
+    return createDB<AppDatabase>(app) {
+        copy(
+            name = "Secure",
+            openHelperCreator = SQLCipherOpenHelper.createHelperCreator(app, passphrase),
+        )
+    }
 }
 ```
 
-Use the generated database the same as a normal one.
-
-R8:
-
-```
--keep class net.zetetic.database.** { *; }
--dontwarn net.zetetic.database.**
-```
+Keep passphrases out of source files and logs. The helper loads the SQLCipher
+native library. If your app uses SQLCipher APIs directly, update imports from
+`net.sqlcipher.database` to `net.zetetic.database.sqlcipher` and test an
+existing encrypted database before shipping.

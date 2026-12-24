@@ -1,13 +1,12 @@
-# Multi-module
+# Multiple modules
 
-Each module that applies the DBFlow plugin generates adapter helpers and `{Name}_Database` for the `@Database` types in that module. Generation runs in that module's `dbflowGenerate` task, and the generated code compiles into the module's own main artifacts.
+Apply the plugin in each module that declares a database. Keep the database
+and its model definitions together so `dbflowGenerate` can process them in
+one pass.
 
-Rules:
+Expose a factory that calls `createDB` from the defining module. Pass the
+resulting database to consumers. Each factory registers its own adapters.
+Use distinct table classes for different databases.
 
-1. A `@Table` lives in one module and one `@Database`.
-2. The defining module's main code uses `createDB` and companion column properties; reference generated types (`*_Adapter`, `*_Database`) directly from its tests or from downstream modules.
-3. Open each module’s database with `createDB`. That registers adapters so `select from User::class` works across the process.
-
-`createDB` is additive: opening a second module’s database registers that module’s adapters without replacing the first.
-
-Do not share the same `@Table` class across two databases or two generating modules.
+See [generated sources](../including-in-project.md#generated-sources) for
+source set and dependency requirements.

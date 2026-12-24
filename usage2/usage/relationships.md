@@ -6,8 +6,8 @@
 @Table
 data class Author(
     @PrimaryKey(autoincrement = true) val id: Int = 0,
-    val firstName: String,
-    val lastName: String,
+    @Column(name = "first_name") val firstName: String,
+    @Column(name = "last_name") val lastName: String,
 )
 
 @Table
@@ -22,13 +22,14 @@ DBFlow stores the author's primary key on `Blog` and can load `Author` when you 
 
 `saveForeignKeyModel = true` saves the parent first. Leave it `false` (default) if you persist the parent yourself.
 
-Enable SQLite enforcement:
+Enable SQLite enforcement on the database.
 
 ```kotlin
 @Database(version = 1, foreignKeyConstraintsEnforced = true, tables = [Author::class, Blog::class])
+abstract class AppDatabase : DBFlowDatabase<AppDatabase>()
 ```
 
-Useful `@ForeignKey` flags: `onDelete` / `onUpdate` (`ForeignKeyAction`), `deferred`, `references` for a non-default column mapping.
+Use `onDelete` and `onUpdate` for foreign key actions, `deferred` to defer enforcement, or `references` to customize the column mapping.
 
 ## Many-to-many
 
@@ -49,15 +50,14 @@ data class Song(
 )
 ```
 
-List the generated table if you declare tables explicitly, or look it up:
-
-```kotlin
-val row = Artist_Song(id = 0, artist = artist, song = song)
-DatabaseObjectLookup.getModelAdapter(Artist_Song::class).save(row)
-```
+Register `Artist` and `Song` on the database. DBFlow generates the join
+model, so omit `Artist_Song` from the input schema. See the
+[many-to-many test](../../tests/src/commonTest/kotlin/com/dbflow5/test/usecases/ManyToManyTest.kt)
+for an example that saves both rows and their association.
 
 `generateAutoIncrement` (default `true`) adds a `Long` primary key. Set it `false` to use both sides' keys as a composite PK.
 
 ## One-to-many
 
-`@OneToMany` is a method-level helper for loading children. Keep the child `@ForeignKey` on the many side; do not store a `List` column.
+Annotate the parent table with `@OneToMany(childTable = Child::class)`.
+Declare the foreign key on the child. See the [parent and child models](../../tests/src/commonMain/kotlin/com/dbflow5/test/OneToManyModels.kt).
