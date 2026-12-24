@@ -1,12 +1,15 @@
 package com.dbflow5.test
 
 import com.dbflow5.database.bind
+import com.dbflow5.database.execute
+import com.dbflow5.database.rawQuery
 import com.dbflow5.database.read
 import com.dbflow5.database.write
 import com.dbflow5.mpp.use
 import com.dbflow5.query.exactlyOne
 import com.dbflow5.query.firstOrNull
 import com.dbflow5.query.select
+import com.dbflow5.query.insert
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,6 +66,21 @@ class RuntimeIntegrityTest : TestRule() {
                 check(fail)
             }
             assertEquals(expected, simpleModelAdapter.select().list().map { it.name }.toSet())
+        }
+    }
+
+    @Test
+    fun boundValuesSurviveReadsAndWrites() = rule.runTest {
+        val value = "D'Angelo ? ; ✓"
+        simpleModelAdapter.insert().values(value).execute()
+        val query = simpleModelAdapter.select() where (SimpleModel.name eq value)
+        assertEquals(value, query.exactlyOne(this).name)
+        execute("CREATE TABLE binary_data (id INTEGER, payload BLOB)")
+        val bytes = byteArrayOf(0, -1, 42)
+        execute("INSERT INTO binary_data VALUES (?, ?)", listOf(Long.MIN_VALUE, bytes))
+        rawQuery("SELECT id FROM binary_data WHERE payload = ?", listOf(bytes)).use {
+            check(it.moveToNext())
+            assertEquals(Long.MIN_VALUE, it.getLong(0))
         }
     }
 

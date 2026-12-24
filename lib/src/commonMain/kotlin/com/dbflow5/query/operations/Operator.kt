@@ -3,6 +3,8 @@ package com.dbflow5.query.operations
 import com.dbflow5.annotation.Collate
 import com.dbflow5.query.NameAlias
 import com.dbflow5.sql.Query
+import com.dbflow5.query.Bindable
+import com.dbflow5.query.parameter
 
 typealias AnyOperator = Operator<out Any?>
 
@@ -133,13 +135,13 @@ internal data class OperatorImpl<ValueType>(
     private val operation: Operation,
     override val value: ValueType,
     override val valueConverter: SQLValueConverter<ValueType>,
-) : BaseOperator<ValueType>, BaseOperator.SingleValueOperator<ValueType> {
-    override val query: String by lazy {
-        buildString {
-            append(nameAlias.query)
-            if (operation != Operation.Empty) append(" ${operation.value}")
-            append(" $sqlValue")
-        }
+) : BaseOperator<ValueType>, BaseOperator.SingleValueOperator<ValueType>, Bindable {
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        append(nameAlias.query)
+        if (operation != Operation.Empty) append(" ${operation.value}")
+        append(" ${valueConverter.parameter(value, args)}")
     }
 }
 
@@ -168,16 +170,16 @@ internal data class BetweenImpl<ValueType>(
      */
     private val postArg: String? = null,
 ) : BaseOperator.BetweenStart<ValueType>,
-    BaseOperator.BetweenComplete<ValueType> {
-    override val query: String by lazy {
-        buildString {
-            append("${nameAlias.query} ${Operation.Between.value} ${sqlValue} ")
-            if (secondValue != null) {
-                append("${Operation.And.value} ${valueConverter.convert(secondValue)} ")
-            }
-            if (postArg != null) {
-                append(" $postArg")
-            }
+    BaseOperator.BetweenComplete<ValueType>, Bindable {
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        append("${nameAlias.query} ${Operation.Between.value} ${valueConverter.parameter(value, args)} ")
+        if (secondValue != null) {
+            append("${Operation.And.value} ${valueConverter.parameter(secondValue, args)} ")
+        }
+        if (postArg != null) {
+            append(" $postArg")
         }
     }
 
@@ -219,12 +221,12 @@ internal data class InImpl<ValueType>(
     override val nameAlias: NameAlias,
     private val isIn: Boolean,
     override val values: List<ValueType>,
-) : BaseOperator.In<ValueType> {
-    override val query: String by lazy {
-        buildString {
-            append("${nameAlias.query} ")
-            append(if (isIn) Operation.In.value else Operation.NotIn.value)
-            append("(${joinedSqlValue})")
-        }
+) : BaseOperator.In<ValueType>, Bindable {
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        append("${nameAlias.query} ")
+        append(if (isIn) Operation.In.value else Operation.NotIn.value)
+        append(values.joinToString(",", "(", ")") { valueConverter.parameter(it, args) })
     }
 }

@@ -6,7 +6,7 @@ class JDBCDatabaseConnection internal constructor(
     override val generatedDatabase: GeneratedDatabase,
     private val db: JDBCConnectionWrapper,
 ) :
-    DatabaseConnection {
+    DatabaseConnection, BoundQueryDriver {
 
     override val isInTransaction: Boolean
         get() = db.inTransaction
@@ -35,6 +35,17 @@ class JDBCDatabaseConnection internal constructor(
         JDBCDatabaseStatement.from(
             db.prepareStatement(rawQuery)
         )
+
+    override fun queryWithArguments(sql: String, arguments: List<Any?>): FlowCursor {
+        val statement = compileStatement(sql)
+        return try {
+            statement.bindArguments(arguments)
+            JDBCFlowCursor(statement)
+        } catch (error: Throwable) {
+            statement.close()
+            throw error
+        }
+    }
 
     override fun rawQuery(query: String): FlowCursor = rethrowDBFlowException {
         JDBCFlowCursor(compileStatement(query))

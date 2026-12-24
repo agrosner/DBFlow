@@ -153,7 +153,7 @@ class DBFlowGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             })
             output.set(indexDir)
         }
-        sourceSet.resources.srcDir(indexTask.flatMap { it.output })
+        sourceSet.resources.srcDir(indexTask.map { indexDir.get() })
         val generateTask = tasks.register(GENERATE_TASK_NAME, GenerateDbflow::class.java) {
             group = "dbflow"
             description = "Generates DBFlow adapters and database classes from model sources."

@@ -48,20 +48,20 @@ internal data class UpdateImpl<Table : Any>(
         isDelete = false
     ),
 ) : UpdateStart<Table>, UpdateWithConflict<Table>,
-    UpdateWithSet<Table> {
+    UpdateWithSet<Table>, Bindable {
 
     override val associatedAdapters: List<WritableDBRepresentable<*>> = listOf(adapter)
 
-    override val query: String by lazy {
-        buildString {
-            append("UPDATE ")
-            if (conflictAction != ConflictAction.NONE) {
-                append("OR ${conflictAction.name} ")
-            }
-            append("${adapter.sqlName()} ")
-            if (operatorGroup.isNotEmpty()) {
-                append("SET ${operatorGroup.query}")
-            }
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        append("UPDATE ")
+        if (conflictAction != ConflictAction.NONE) {
+            append("OR ${conflictAction.name} ")
+        }
+        append("${adapter.sqlName()} ")
+        if (operatorGroup.isNotEmpty()) {
+            append("SET ${operatorGroup.sql(args)}")
         }
     }
 

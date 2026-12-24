@@ -9,7 +9,7 @@ import kotlinx.atomicfu.atomic
 class NativeDatabaseConnection(
     override val generatedDatabase: GeneratedDatabase,
     internal val db: DatabaseConnection,
-) : com.dbflow5.database.DatabaseConnection {
+) : com.dbflow5.database.DatabaseConnection, BoundQueryDriver {
 
     private var inTransaction by atomic(false)
     private var rollbackOnly = false
@@ -55,9 +55,17 @@ class NativeDatabaseConnection(
         NativeDatabaseStatement(db.createStatement(rawQuery))
     }
 
-    override fun rawQuery(query: String): FlowCursor = rethrowDBFlowException {
-        // library throws exception if trying to create statement of table not created
-        NativeFlowCursor(db.createStatement(query).query())
+    override fun rawQuery(query: String): FlowCursor = queryWithArguments(query, emptyList())
+
+    override fun queryWithArguments(sql: String, arguments: List<Any?>): FlowCursor = rethrowDBFlowException {
+        val statement = db.createStatement(sql)
+        try {
+            NativeDatabaseStatement(statement).bindArguments(arguments)
+            NativeFlowCursor(statement.query(), statement)
+        } catch (failure: Throwable) {
+            statement.finalizeStatement()
+            throw failure
+        }
     }
 
     override val isOpen: Boolean

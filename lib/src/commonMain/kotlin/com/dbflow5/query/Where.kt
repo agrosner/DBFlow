@@ -153,29 +153,29 @@ internal data class WhereImpl<Table : Any,
     WhereWithOffset<Table, Result, OperationBase, Representable>,
     WhereWithOrderBy<Table, Result, OperationBase, Representable>,
     WhereExists<Table, Result, OperationBase, Representable>,
-    HasAssociatedAdapters by queryBase {
-    override val query: String by lazy {
-        buildString {
-            append("${queryBase.query.trim()} ")
-            if (existsWhere != null) {
-                append("WHERE ${if (isNotWhere) "NOT " else ""}EXISTS (${existsWhere.query.trim()}) ")
-            } else if (operatorGroup.query.isNotBlank()) {
-                append("WHERE ${operatorGroup.query} ")
-            }
-            groupByList.joinToString(separator = ",")
-                .takeIf { it.isNotBlank() }
-                ?.let { groupByList -> append("GROUP BY $groupByList ") }
+    HasAssociatedAdapters by queryBase, Bindable {
+    override val query: String by lazy { render(null) }
 
-            if (havingGroup.query.isNotBlank()) {
-                append("HAVING ${havingGroup.query} ")
-            }
-            orderByList.joinToString(separator = ",") { it.query }
-                .takeIf { it.isNotBlank() }
-                ?.let { orderByList -> append("ORDER BY $orderByList ") }
-
-            if (limit > NONE) append("LIMIT $limit ")
-            if (offset > NONE) append("OFFSET $offset ")
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        append("${queryBase.sql(args).trim()} ")
+        if (existsWhere != null) {
+            append("WHERE ${if (isNotWhere) "NOT " else ""}EXISTS (${existsWhere.sql(args).trim()}) ")
+        } else if (operatorGroup.isNotEmpty()) {
+            append("WHERE ${operatorGroup.sql(args)} ")
         }
+        groupByList.joinToString(separator = ",")
+            .takeIf { it.isNotBlank() }
+            ?.let { groupByList -> append("GROUP BY $groupByList ") }
+
+        if (havingGroup.isNotEmpty()) {
+            append("HAVING ${havingGroup.sql(args)} ")
+        }
+        orderByList.joinToString(separator = ",") { it.query }
+            .takeIf { it.isNotBlank() }
+            ?.let { orderByList -> append("ORDER BY $orderByList ") }
+
+        if (limit > NONE) append("LIMIT $limit ")
+        if (offset > NONE) append("OFFSET $offset ")
     }
 
     override fun groupBy(nameAlias: NameAlias): WhereWithGroupBy<Table, Result, OperationBase, Representable> =
@@ -304,7 +304,7 @@ internal data class WhereImpl<Table : Any,
         limit(limit).offset(offset)
 
     override suspend fun execute(db: DatabaseConnection): Result =
-        resultFactory.run { db.createResult(query) }
+        runBound(db, resultFactory)
 
     companion object {
         private const val NONE = -1L;

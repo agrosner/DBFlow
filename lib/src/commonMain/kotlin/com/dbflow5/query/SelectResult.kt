@@ -3,6 +3,7 @@ package com.dbflow5.query
 import com.dbflow5.adapter.DBRepresentable
 import com.dbflow5.adapter.QueryOps
 import com.dbflow5.database.readableTransaction
+import com.dbflow5.database.rawQuery
 import com.dbflow5.database.DatabaseConnection
 import com.dbflow5.database.SQLiteException
 import com.dbflow5.sql.Query
@@ -139,7 +140,9 @@ suspend fun <Table : Any, OtherTable : Any>
 suspend fun <Table : Any> ExecutableQuery<SelectResult<Table>>.cursor(
     db: DatabaseConnection
 ) = db.generatedDatabase.readableTransaction {
-    db.rawQuery(query)
+    val args = mutableListOf<Any?>()
+    val sql = this@cursor.sql(args)
+    db.rawQuery(sql, args)
 }
 
 /** Returns the first match, preserving the legacy singleOrNull behavior. */
