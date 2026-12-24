@@ -46,7 +46,7 @@ class AndroidDatabase internal constructor(
                     android.database.DatabaseUtils.bindObjectToProgram(query, index + 1, value)
                 }
                 android.database.sqlite.SQLiteCursor(driver, table, query)
-            }, sql, null, null))
+            }, sql, emptyArray(), ""))
         }
 
     override fun rawQuery(query: String): FlowCursor =

@@ -150,3 +150,24 @@ jobs:
             --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
             -PkotlinVersion=2.5.0 -PdbflowVersion="$version" \
             -PdbflowRepository="$PWD/build/maven-repository"
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: Build browser consumers
+        run: ./gradlew -p integration-tests/web jsBrowserDevelopmentWebpack wasmJsBrowserDevelopmentWebpack --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - name: Exercise SQLite in Chromium, Firefox and WebKit
+        working-directory: integration-tests/web
+        run: |
+          npm install --ignore-scripts --no-save @sqlite.org/sqlite-wasm@3.55.0-build1 playwright@1.58.2
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          node check.mjs

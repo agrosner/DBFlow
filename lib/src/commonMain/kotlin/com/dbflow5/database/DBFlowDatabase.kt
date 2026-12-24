@@ -30,7 +30,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlin.reflect.KClass
 
 interface GeneratedDatabase : DatabaseConnection, Closeable {
@@ -200,11 +199,8 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     }
 
     private fun onOpenWithConfig(settings: DBSettings, helper: OpenHelper, db: DatabaseConnection) {
-        runBlocking {
-            val wal =
-                settings.journalMode.adjustIfAutomatic(settings.platformSettings) == JournalMode.WriteAheadLogging
-            helper.setWriteAheadLoggingEnabled(wal, db)
-        }
+        val journal = settings.journalMode.adjustIfAutomatic(settings.platformSettings)
+        helper.setWriteAheadLoggingEnabled(journal == JournalMode.WriteAheadLogging, db)
     }
 
     override val writableDatabase: DatabaseConnection
