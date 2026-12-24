@@ -10,7 +10,7 @@ avoid duplicate root publications.
 The `core` and `lib` modules opt into
 [Kotlin archive publication](https://kotlinlang.org/docs/multiplatform/multiplatform-publish-lib-setup.html#publication-format).
 The Kotlin Gradle plugin produces the root multiplatform metadata and the
-compressed `.kar` archive for non-JVM/Android variants. JVM JARs and Android
+compressed `.kar.xz` artifact (a ZIP-based Kotlin Archive wrapped in XZ) for non-JVM/Android variants. JVM JARs and Android
 AARs are still separate artifacts; Gradle module metadata chooses the right
 variant. Use Kotlin 2.5 for Apple targets and publication, even when testing
 older JVM compiler versions.

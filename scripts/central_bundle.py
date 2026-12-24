@@ -1,6 +1,7 @@
 """Validate and package a signed Maven-layout DBFlow staging repository."""
 import argparse
 import hashlib
+import lzma
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
@@ -60,8 +61,17 @@ def make_bundle(repository, output, group, version):
     require(dependencies <= modules.keys(),
             f"Unpublished DBFlow dependencies: {sorted(dependencies - modules.keys())}")
     for module in ("core", "lib"):
-        require(any(p.stat().st_size > 0 for p in modules[module].parent.glob("*.kar")),
-                f"No Kotlin Archive for {module}")
+        # KGP publishes the ZIP-based Kotlin Archive wrapped in XZ, not a
+        # standalone .kar file. Require the primary artifact at its Maven path.
+        archive = modules[module].parent / f"{module}-{version}.kar.xz"
+        require(archive.is_file() and archive.stat().st_size > 0,
+                f"No Kotlin Archive for {module}: expected {archive.name}")
+        try:
+            with lzma.open(archive, "rb") as contents:
+                require(contents.read(4) == b"PK\x03\x04",
+                        f"Invalid Kotlin Archive (expected XZ-compressed ZIP): {archive}")
+        except (lzma.LZMAError, EOFError) as error:
+            raise ValueError(f"Invalid Kotlin Archive: {archive}") from error
 
     entries = []
     for artifact, pom in sorted(modules.items()):
@@ -71,7 +81,7 @@ def make_bundle(repository, output, group, version):
         # Plugin markers are deliberately POM-only; all other JAR/AAR/KAR
         # publications have source and documentation archives attached.
         binaries = [p for p in artifacts if p.name in
-                    {stem + suffix for suffix in (".jar", ".aar", ".kar", ".klib")}]
+                    {stem + suffix for suffix in (".jar", ".aar", ".kar.xz", ".klib")}]
         if artifact != marker:
             require(binaries, f"Missing primary artifact in {pom.parent}")
             for suffix in ("-sources.jar", "-javadoc.jar"):

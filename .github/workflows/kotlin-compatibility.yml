@@ -54,11 +54,13 @@ jobs:
           export GNUPGHOME="$(mktemp -d)"
           trap 'rm -rf "$GNUPGHOME"' EXIT
           export DBFLOW_SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$DBFLOW_SIGNING_PASSWORD"
           gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" \
             --quick-generate-key "DBFlow CI <dbflow-ci@example.invalid>" rsa2048 sign 1d
           export DBFLOW_SIGNING_KEY="$(gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" --armor --export-secret-keys)"
           ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
       - name: Verify Maven Central bundle
+        id: bundle
         shell: bash
         run: |
           python3 -m unittest discover -s scripts
@@ -69,9 +71,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          version="$(sed -n 's/^version=//p' gradle.properties)"
           for module in core lib; do
-            archive="$(find "build/maven-repository/io/github/agrosner/dbflow5/$module" -name '*.kar' -size +0c -print -quit)"
-            test -n "$archive"
+            archive="build/maven-repository/io/github/agrosner/dbflow5/$module/$version/$module-$version.kar.xz"
+            test -s "$archive"
+            test -s "$archive.asc"
             echo "Published $archive"
           done
       - name: Test published plugin and runtime with supported consumers
@@ -79,12 +83,21 @@ jobs:
         run: |
           set -euo pipefail
           version="$(sed -n 's/^version=//p' gradle.properties)"
+          failed=0
           for kotlin in 2.4.0 2.4.10 2.4.20 2.4.21 2.5.0; do
-            gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
+            echo "Testing published JVM consumer with Kotlin $kotlin"
+            if ! gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
               -PkotlinVersion="$kotlin" -PdbflowVersion="$version" \
-              -PdbflowRepository="$PWD/build/maven-repository"
+              -PdbflowRepository="$PWD/build/maven-repository"; then
+              echo "::error::Published JVM consumer failed with Kotlin $kotlin"
+              failed=1
+            fi
           done
+          exit "$failed"
       - name: Compile published Apple variants and run the macOS consumer
+        # Still diagnose Apple consumption if a JVM consumer failed; staging
+        # must have succeeded. A failed JVM step keeps the job red.
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         shell: bash
         run: |
           version="$(sed -n 's/^version=//p' gradle.properties)"
