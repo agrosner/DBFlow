@@ -1,6 +1,8 @@
 package com.dbflow5.query.operations
 
 import com.dbflow5.sql.Query
+import com.dbflow5.query.Bindable
+import com.dbflow5.query.sql
 
 interface OperatorGrouping<ValueType> : Query, List<AnyOperator>,
     Operator<ValueType> {
@@ -37,17 +39,17 @@ interface OperatorGroup : OperatorGrouping<Query> {
 internal data class OpPairing(
     val operation: Operation = Operation.Empty,
     val operator: AnyOperator
-) : Query {
-    override val query: String by lazy {
-        buildString {
-            if (operation != Operation.Empty) {
-                if (operation != Operation.Comma) {
-                    append(" ")
-                }
-                append("${operation.value} ")
+) : Query, Bindable {
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        if (operation != Operation.Empty) {
+            if (operation != Operation.Comma) {
+                append(" ")
             }
-            append(operator.query)
+            append("${operation.value} ")
         }
+        append(operator.sql(args))
     }
 }
 
@@ -62,15 +64,15 @@ internal data class OperatorGroupImpl(
     private val useParenthesis: Boolean = true,
 ) : OperatorGroup, List<AnyOperator> by opPairings.map(transform = {
     it.operator
-}) {
-    override val query: String by lazy {
-        buildString {
-            // no operations, short-cut empty
-            if (opPairings.isEmpty()) return@buildString
-            if (useParenthesis) append("(")
-            append(opPairings.joinToString(separator = "") { it.query })
-            if (useParenthesis) append(")")
-        }
+}), Bindable {
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        // no operations, short-cut empty
+        if (opPairings.isEmpty()) return@buildString
+        if (useParenthesis) append("(")
+        append(opPairings.joinToString(separator = "") { it.sql(args) })
+        if (useParenthesis) append(")")
     }
 
     override val operations: List<AnyOperator> = opPairings.map { it.operator }

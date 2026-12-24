@@ -47,9 +47,9 @@ class DatabaseHolder(
      */
     operator fun plus(holder: DatabaseHolder): DatabaseHolder =
         DatabaseHolder(
-            tables = tables + holder.tables,
-            views = views + holder.views,
-            queries = queries + holder.queries,
+            tables = (modelAdapterMap + holder.modelAdapterMap).values.toSet(),
+            views = (modelViewAdapterMap + holder.modelViewAdapterMap).values.toSet(),
+            queries = (queryModelAdapterMap + holder.queryModelAdapterMap).values.toSet(),
             typeConverters = typeConverters + holder.typeConverters,
         )
 }

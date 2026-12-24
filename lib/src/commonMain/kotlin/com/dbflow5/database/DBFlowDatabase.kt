@@ -30,7 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
 
 interface GeneratedDatabase : DatabaseConnection, Closeable {
@@ -120,15 +121,35 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     @InternalDBFlowApi
     abstract val settings: DBSettings
 
+    private var scopedAdapters: Map<KClass<*>, QueryRepresentable<*>> = emptyMap()
+
+    @InternalDBFlowApi
+    protected fun installAdapters(vararg adapters: QueryRepresentable<*>) {
+        scopedAdapters = adapters.associateBy { it.type }
+    }
+
     @InternalDBFlowApi
     private val modelAdapters: List<ModelAdapter<*>> by lazy {
-        tables.map { DatabaseObjectLookup.getModelAdapter(it) }
+        tables.map { scopedAdapters[it] as? ModelAdapter<*> ?: DatabaseObjectLookup.getModelAdapter(it) }
     }
 
     @InternalDBFlowApi
     private val viewAdapters: List<ViewAdapter<*>> by lazy {
-        views.map { DatabaseObjectLookup.getViewAdapter(it) }
+        views.map { scopedAdapters[it] as? ViewAdapter<*> ?: DatabaseObjectLookup.getViewAdapter(it) }
     }
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> viewAdapter(type: KClass<T>): ViewAdapter<T> =
+        (scopedAdapters[type] ?: viewAdapters.firstOrNull { it.type == type }) as? ViewAdapter<T>
+            ?: throw IllegalArgumentException("View is not registered on $databaseName")
+
+    /** Only tables declared on this database participate in lookup. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> modelAdapter(type: KClass<T>): ModelAdapter<T> =
+        (scopedAdapters[type] ?: modelAdapters.firstOrNull { it.type == type }) as? ModelAdapter<T>
+            ?: throw IllegalArgumentException("Table is not registered on $databaseName")
+
+    inline fun <reified T : Any> modelAdapter(): ModelAdapter<T> = modelAdapter(T::class)
 
     private val migrationMap = hashMapOf<Int, MutableList<Migration>>()
 
@@ -164,7 +185,11 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     @InternalDBFlowApi
     override val threadLocalTransaction: ThreadLocalTransaction = ThreadLocalTransaction()
 
-    override val enqueueScope by lazy { CoroutineScope(transactionDispatcher.dispatcher) }
+    private var activeScope: CoroutineScope? = null
+    override val enqueueScope: CoroutineScope
+        get() = closeLock.withLock {
+            activeScope ?: CoroutineScope(transactionDispatcher.dispatcher).also { activeScope = it }
+        }
 
     override val migrations: Map<Int, List<Migration>>
         get() = migrationMap
@@ -188,13 +213,8 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     }
 
     private fun onOpenWithConfig(settings: DBSettings, helper: OpenHelper, db: DatabaseConnection) {
-        runBlocking {
-            helper.performRestoreFromBackup()
-
-            val wal =
-                settings.journalMode.adjustIfAutomatic(settings.platformSettings) == JournalMode.WriteAheadLogging
-            helper.setWriteAheadLoggingEnabled(wal, db)
-        }
+        val journal = settings.journalMode.adjustIfAutomatic(settings.platformSettings)
+        helper.setWriteAheadLoggingEnabled(journal == JournalMode.WriteAheadLogging, db)
     }
 
     override val writableDatabase: DatabaseConnection
@@ -259,9 +279,12 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     override fun destroy() {
         if (!isResetting) {
             isResetting = true
-            close()
-            openHelper.delete()
-            isResetting = false
+            try {
+                close()
+                openHelper.delete()
+            } finally {
+                isResetting = false
+            }
         }
     }
 
@@ -269,23 +292,30 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
      * Closes the DB and stops the [TransactionDispatcher]
      */
     override fun close() {
-        transactionDispatcher.dispatcher.cancel()
         closeLock.withLock {
+            activeScope?.cancel()
+            activeScope = null
+            if (openHelper.isOpen) tableObserver.reset()
             openHelper.close()
         }
     }
 
-    /**
-     * Saves the database as a backup on the [enqueueScope]. This will
-     * create a THIRD database to use as a backup to the backup in case somehow the overwrite fails.
-     *
-     * @throws java.lang.IllegalStateException if [Database.backupEnabled]
-     * or [Database.consistencyCheckEnabled] is not enabled.
-     */
+    /** Prefer [createBackup] when the caller needs to observe completion or errors. */
     fun backupDatabase() {
-        enqueueScope.launch {
-            openHelper.backupDB()
-        }
+        enqueueScope.launch { createBackup() }
+    }
+
+    /** SQLite snapshots include committed changes still in the WAL. */
+    suspend fun createBackup() = kotlinx.coroutines.withContext(transactionDispatcher.dispatcher) {
+        closeLock.withLock { check(!isInTransaction) { "Cannot back up during a transaction" } }
+        openHelper.backupDB()
+    }
+
+    /** Close every connection first. A missing backup returns false. */
+    fun restoreBackup(): Boolean = closeLock.withLock {
+        check(!isOpen) { "Close the database before restoring" }
+        val delegate = openHelper.delegate ?: throw UnsupportedOperationException("Restore unavailable")
+        delegate.restoreBackUp()
     }
 
     override val version: Int
@@ -296,7 +326,7 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
     override suspend fun <R> executeTransaction(dbFn: suspend DatabaseConnection.() -> R): R {
         tableObserver.syncTriggers(writableDatabase)
         return writableDatabase.executeTransaction {
-            dbFn()
+            dbFn().also { coroutineContext.ensureActive() }
         }.also {
             if (!isInTransaction) {
                 FlowLog.log(FlowLog.Level.D, "Enqueing update check")
@@ -387,8 +417,8 @@ abstract class DBFlowDatabase<DB : DBFlowDatabase<DB>> : GeneratedDatabase,
 
     private val internalCallback: DatabaseCallback = object : DatabaseCallback {
         override fun onOpen(db: DatabaseConnection) {
-            tableObserver.construct(db)
             onOpenWithConfig(settings, openHelper, db)
+            tableObserver.construct(db)
             callback?.onOpen(db)
         }
 
@@ -462,3 +492,12 @@ suspend inline fun <reified DB : GeneratedDatabase, R> DB.writableTransaction(
 suspend inline fun <reified DB : GeneratedDatabase, R> DB.readableTransaction(
     crossinline fn: suspend ReadableDatabaseScope<DB>.() -> R
 ): R = executeTransactionOnDispatcher { fn() }
+
+/** Run a read using the same typed database receiver as [write]. */
+suspend fun <DB : DBFlowDatabase<DB>, R> DB.read(
+    block: suspend ReadableDatabaseScope<DB>.() -> R
+): R = executeTransactionOnDispatcher { block(ReadableDatabaseScope(this@read)) }
+
+suspend fun <DB : DBFlowDatabase<DB>, R> DB.write(
+    block: suspend WritableDatabaseScope<DB>.() -> R
+): R = executeTransactionOnDispatcher { block(this) }

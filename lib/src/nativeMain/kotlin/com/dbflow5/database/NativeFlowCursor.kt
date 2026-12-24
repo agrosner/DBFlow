@@ -9,6 +9,7 @@ import co.touchlab.sqliter.getLongOrNull
  */
 class NativeFlowCursor(
     private val cursor: Cursor,
+    private var owner: co.touchlab.sqliter.Statement? = null,
 ) : FlowCursor {
     override fun isNull(index: Int): Boolean = cursor.isNull(index)
 
@@ -88,6 +89,7 @@ class NativeFlowCursor(
         }
 
     override fun close() {
-        // Noop
+        owner?.finalizeStatement()
+        owner = null
     }
 }

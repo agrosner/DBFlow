@@ -9,40 +9,81 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: compatibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: high
+
   compiler-and-runtime:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :compiler:allTests :tests:jvmTest --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - run: ./gradlew :compiler:allTests :tests:jvmTest :sqlcipher:assembleDebug --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: generated-schema
+          path: tests/build/web-schema/
+          retention-days: 1
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: Exercise SQLite with the Android host runner
+        run: ./gradlew :tests:testAndroidHostTest --tests '*RuntimeIntegrityTest' --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
 
   publication:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           gradle-version: '9.4.1'
       # Publish only to a workspace Maven repository; the workflow never uploads
@@ -58,7 +99,9 @@ jobs:
           gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" \
             --quick-generate-key "DBFlow CI <dbflow-ci@example.invalid>" rsa2048 sign 1d
           export DBFLOW_SIGNING_KEY="$(gpg --batch --pinentry-mode loopback --passphrase "$DBFLOW_SIGNING_PASSWORD" --armor --export-secret-keys)"
-          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+          log="$GNUPGHOME/staging.log"
+          ./gradlew publishDbflow --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process 2>&1 | tee "$log"
+          python3 scripts/check_staging.py "$log" build/maven-repository
       - name: Verify Maven Central bundle
         id: bundle
         shell: bash
@@ -78,26 +121,63 @@ jobs:
             test -s "$archive.asc"
             echo "Published $archive"
           done
-      - name: Test published plugin and runtime with supported consumers
-        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: staged-maven
+          path: build/maven-repository/
+          retention-days: 1
+          if-no-files-found: error
+
+  consumer:
+    needs: publication
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        kotlin: ['2.4.0', '2.4.10', '2.4.20', '2.4.21', '2.5.0']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: '9.4.1'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: staged-maven
+          path: build/maven-repository
+      - name: Test the published plugin and runtime
         run: |
-          set -euo pipefail
           version="$(sed -n 's/^version=//p' gradle.properties)"
-          failed=0
-          for kotlin in 2.4.0 2.4.10 2.4.20 2.4.21 2.5.0; do
-            echo "Testing published JVM consumer with Kotlin $kotlin"
-            if ! gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
-              -PkotlinVersion="$kotlin" -PdbflowVersion="$version" \
-              -PdbflowRepository="$PWD/build/maven-repository"; then
-              echo "::error::Published JVM consumer failed with Kotlin $kotlin"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          gradle -p integration-tests/published-consumer clean test --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g \
+            -PkotlinVersion=${{ matrix.kotlin }} -PdbflowVersion="$version" \
+            -PdbflowRepository="$PWD/build/maven-repository"
+
+      - name: Verify generation cache and stale output cleanup
+        if: matrix.kotlin == '2.5.0'
+        run: python3 scripts/benchmark_build.py --verify-cache --configuration-cache
+
+  apple:
+    needs: publication
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: staged-maven
+          path: build/maven-repository
       - name: Compile published Apple variants and run the macOS consumer
-        # Still diagnose Apple consumption if a JVM consumer failed; staging
-        # must have succeeded. A failed JVM step keeps the job red.
-        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         shell: bash
         run: |
           version="$(sed -n 's/^version=//p' gradle.properties)"
@@ -105,3 +185,55 @@ jobs:
             --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
             -PkotlinVersion=2.5.0 -PdbflowVersion="$version" \
             -PdbflowRepository="$PWD/build/maven-repository"
+
+      - name: Run the published consumer on the iOS simulator
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          ./gradlew -p integration-tests/published-native-consumer iosSimulatorArm64Test \
+            --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g \
+            -PkotlinVersion=2.5.0 -PdbflowVersion="$version" \
+            -PdbflowRepository="$PWD/build/maven-repository"
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: Build browser consumers
+        run: ./gradlew -p integration-tests/web jsBrowserDevelopmentWebpack wasmJsBrowserDevelopmentWebpack --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-bundles
+          path: integration-tests/web/build/kotlin-webpack/
+          retention-days: 1
+          if-no-files-found: error
+
+  browsers:
+    needs: [web, compiler-and-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-bundles
+          path: integration-tests/web/build/kotlin-webpack/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: generated-schema
+          path: tests/build/web-schema/
+      - name: Exercise SQLite in Chromium, Firefox and WebKit
+        working-directory: integration-tests/web
+        run: |
+          npm install --ignore-scripts --no-save @sqlite.org/sqlite-wasm@3.55.0-build1 playwright@1.58.2
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          node check.mjs

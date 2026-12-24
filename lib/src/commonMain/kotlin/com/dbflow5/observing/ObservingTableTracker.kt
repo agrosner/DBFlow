@@ -45,6 +45,12 @@ class ObservingTableTracker(tableCount: Int) {
         return syncTriggers
     }
 
+    internal fun reset() {
+        previousTriggerStates.fill(false)
+        pendingSync = false
+        needsSync = true
+    }
+
     internal fun syncCompleted() {
         pendingSync = false
     }
@@ -58,7 +64,7 @@ class ObservingTableTracker(tableCount: Int) {
             observerPerTable.forEachIndexed { index, observerCount ->
                 val hasObservers = observerCount > 0
                 if (hasObservers != previousTriggerStates[index]) {
-                    triggerStateChanges[index] = if (hasObservers) Operation.Add else Operation.None
+                    triggerStateChanges[index] = if (hasObservers) Operation.Add else Operation.Remove
                 } else {
                     triggerStateChanges[index] = Operation.None
                 }

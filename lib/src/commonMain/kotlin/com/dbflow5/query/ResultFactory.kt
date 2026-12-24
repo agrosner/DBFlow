@@ -11,8 +11,8 @@ import com.dbflow5.stringForQuery
 import com.dbflow5.structure.ChangeAction
 import kotlin.jvm.JvmInline
 
-internal fun <Result> ResultFactory<Result>.logQuery(query: String) =
-    log(FlowLog.Level.D, "Executing query", query)
+internal fun <Result> ResultFactory<Result>.logQuery() =
+    log(FlowLog.Level.D, "Executing query")
 
 /**
  * Determines how results are created from a query.
@@ -28,7 +28,7 @@ interface ResultFactory<Result> : Loggable {
 object UnitResultFactory : ResultFactory<Unit> {
     override suspend fun DatabaseConnection.createResult(query: String) =
         compileStatement(query).use {
-            logQuery(query)
+            logQuery()
             it.execute()
         }
 }
@@ -38,7 +38,7 @@ data class UpdateDeleteResultFactory(
     private val isDelete: Boolean,
 ) : ResultFactory<Long> {
     override suspend fun DatabaseConnection.createResult(query: String): Long {
-        logQuery(query)
+        logQuery()
         val affected = compileStatement(query).use { it.executeUpdateDelete() }
         if (affected > 0) {
             generatedDatabase.modelNotifier.onChange(
@@ -56,7 +56,7 @@ data class InsertResultFactory(
     private val dbRepresentable: WritableDBRepresentable<*>,
 ) : ResultFactory<Long> {
     override suspend fun DatabaseConnection.createResult(query: String): Long {
-        logQuery(query)
+        logQuery()
         val affected = compileStatement(query).use { it.executeInsert() }
         if (affected > 0) {
             generatedDatabase.modelNotifier.onChange(
@@ -75,7 +75,7 @@ object CountResultFactory : ResultFactory<CountResultFactory.Count> {
     value class Count(val value: Long)
 
     override suspend fun DatabaseConnection.createResult(query: String): Count {
-        logQuery(query)
+        logQuery()
         return Count(longForQuery(this, query))
     }
 }
@@ -89,7 +89,7 @@ object StringResultFactory : ResultFactory<StringResultFactory.StringResult> {
     value class StringResult(val value: String?)
 
     override suspend fun DatabaseConnection.createResult(query: String): StringResult {
-        logQuery(query)
+        logQuery()
         return StringResult(stringForQuery(this, query))
     }
 }

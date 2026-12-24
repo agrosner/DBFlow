@@ -57,7 +57,7 @@ done
 ```
 
 These projects resolve the staged plugin and library without project substitution.
-CI compiles both iOS targets and runs the database test on macOS.
+CI compiles both iOS targets and runs the database test on macOS and the ARM64 iOS simulator.
 
 ## Archive format
 

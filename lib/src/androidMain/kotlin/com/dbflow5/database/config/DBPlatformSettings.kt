@@ -19,7 +19,7 @@ actual data class DBPlatformSettings(
      */
     actual val isLowRamDevice: Boolean
         get() = (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager?)
-            ?.isLowRamDevice == false
+            ?.isLowRamDevice == true
 }
 
 /**

@@ -15,7 +15,7 @@ class SQLCipherDatabaseConnection
 internal constructor(
     val database: SQLiteDatabase,
     override val generatedDatabase: GeneratedDatabase,
-) : DatabaseConnection {
+) : DatabaseConnection, com.dbflow5.database.BoundQueryDriver {
 
     override val version: Int
         get() = database.version
@@ -44,6 +44,9 @@ internal constructor(
     override fun compileStatement(rawQuery: String): DatabaseStatement = rethrowDBFlowException {
         SQLCipherStatement.from(database.compileStatement(rawQuery))
     }
+
+    override fun queryWithArguments(sql: String, arguments: List<Any?>): FlowCursor =
+        rethrowDBFlowException { AndroidFlowCursor(database.rawQuery(sql, arguments.toTypedArray())) }
 
     override fun rawQuery(query: String): FlowCursor =
         rethrowDBFlowException {

@@ -2,7 +2,6 @@ package com.dbflow5.database
 
 import java.sql.PreparedStatement
 import java.sql.Types
-import javax.sql.rowset.serial.SerialBlob
 
 /**
  * Reimplements Android's version.
@@ -61,7 +60,7 @@ internal constructor(
     }
 
     override fun bindBlob(index: Int, bytes: ByteArray) {
-        statement.setBlob(index, SerialBlob(bytes))
+        statement.setBytes(index, bytes)
     }
 
     companion object {

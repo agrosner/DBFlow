@@ -9,35 +9,23 @@ import com.dbflow5.adapter.QueryRepresentable
 import com.dbflow5.adapter.ViewAdapter
 import com.dbflow5.annotation.opts.DelicateDBFlowApi
 import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.locks.reentrantLock
+import kotlinx.atomicfu.locks.withLock
 import kotlin.jvm.JvmStatic
 import kotlin.reflect.KClass
-
-private data class MutableDatabaseHolder(
-    var currentHolder: DatabaseHolder
-)
 
 /**
  * Holds the main [DatabaseHolder], which provides lookup for database objects by class type.
  */
 object DatabaseObjectLookup {
 
-    private val internalDatabaseHolder = MutableDatabaseHolder(DatabaseHolder())
+    private val lock = reentrantLock()
+    private var registered by atomic<DatabaseHolder?>(null)
     private val databaseHolder: DatabaseHolder
-        get() {
-            if (!databaseHolderInitialized) {
-                throw IllegalStateException(
-                    "The global DatabaseHolder is not initialized. " +
-                        "Open a database with createDB or call DatabaseObjectLookup.registerAdapters() " +
-                        "before dynamically accessing DB representable types."
-                )
-            }
-            return internalDatabaseHolder.currentHolder
+        get() = checkNotNull(registered) {
+            "Open a database with createDB or call DatabaseObjectLookup.registerAdapters() " +
+                "before dynamically accessing DB representable types."
         }
-
-    /**
-     * This is set at first "merge" of the holder.
-     */
-    private var databaseHolderInitialized by atomic(false)
 
     private val loadedModules = hashSetOf<DatabaseHolderFactory>()
 
@@ -48,16 +36,13 @@ object DatabaseObjectLookup {
      */
     @JvmStatic
     fun loadHolder(holderFactory: DatabaseHolderFactory) {
-        if (loadedModules.contains(holderFactory)) {
-            return
+        lock.withLock {
+            if (holderFactory !in loadedModules) {
+                val holder = holderFactory.create()
+                registered = (registered ?: DatabaseHolder()) + holder
+                loadedModules.add(holderFactory)
+            }
         }
-
-        // Load the database holder, and add it to the global collection.
-        internalDatabaseHolder.currentHolder += holderFactory.create()
-        databaseHolderInitialized = true
-
-        // Cache the holder for future reference.
-        loadedModules.add(holderFactory)
     }
 
     /**
@@ -73,12 +58,10 @@ object DatabaseObjectLookup {
         val views = adapters.filterIsInstance<ViewAdapter<*>>().toSet()
         val queries = adapters.filterIsInstance<QueryAdapter<*>>().toSet()
         if (tables.isEmpty() && views.isEmpty() && queries.isEmpty()) return
-        internalDatabaseHolder.currentHolder += DatabaseHolder(
-            tables = tables,
-            views = views,
-            queries = queries,
-        )
-        databaseHolderInitialized = true
+        val holder = DatabaseHolder(tables, views, queries)
+        lock.withLock {
+            registered = (registered ?: DatabaseHolder()) + holder
+        }
     }
 
     /**

@@ -37,10 +37,15 @@ class TableObserver<DB : DBFlowDatabase<DB>> internal constructor(
 
     private val pendingRefresh = atomic(false)
 
-    private val cleanupStatement: DatabaseStatement by lazy {
+    private fun cleanupStatement(): DatabaseStatement =
         db.compileStatement(
             "UPDATE $TABLE_OBSERVER_NAME SET $INVALIDATED_COLUMN_NAME = 0 WHERE $INVALIDATED_COLUMN_NAME = 1;"
         )
+
+    internal fun reset() {
+        initialized = false
+        pendingRefresh.value = false
+        observingTableTracker.reset()
     }
 
     init {
@@ -83,10 +88,12 @@ class TableObserver<DB : DBFlowDatabase<DB>> internal constructor(
      * Enqueues a table update check on the [DBFlowDatabase] Transaction queue.
      */
     fun enqueueTableUpdateCheck() {
-        if (!pendingRefresh.compareAndSet(expect = false, update = true)) {
+        if (synchronized(observerToObserverWithIdsMap) { observerToObserverWithIdsMap.isEmpty() }) return
+        if (pendingRefresh.compareAndSet(expect = false, update = true)) {
             FlowLog.log(FlowLog.Level.D, "Enqueuing pending refresh for tables")
             db.beginTransactionAsync { checkForTableUpdates(db) }
                 .shouldRunInTransaction(false)
+                .callbackDispatcher(db.transactionDispatcher.dispatcher)
                 .enqueue(error = { _, e ->
                     FlowLog.log(FlowLog.Level.E, "Could not check for table updates", throwable = e)
                 })
@@ -240,7 +247,12 @@ class TableObserver<DB : DBFlowDatabase<DB>> internal constructor(
             }
         }
         if (hasUpdatedTable) {
-            cleanupStatement.executeUpdateDelete()
+            val statement = cleanupStatement()
+            try {
+                statement.executeUpdateDelete()
+            } finally {
+                statement.close()
+            }
         }
         return hasUpdatedTable
     }

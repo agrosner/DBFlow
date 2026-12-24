@@ -3,6 +3,7 @@ package com.dbflow5.query
 import com.dbflow5.adapter.DBRepresentable
 import com.dbflow5.adapter.QueryOps
 import com.dbflow5.database.readableTransaction
+import com.dbflow5.database.rawQuery
 import com.dbflow5.database.DatabaseConnection
 import com.dbflow5.database.SQLiteException
 import com.dbflow5.sql.Query
@@ -13,7 +14,7 @@ internal data class SelectResultFactory<Table : Any>(
     ResultFactory<SelectResult<Table>>,
     HasAdapter<Table, DBRepresentable<Table>> {
     override suspend fun DatabaseConnection.createResult(query: String): SelectResult<Table> {
-        logQuery(query)
+        logQuery()
         return SelectResultImpl(this, adapter, query)
     }
 }
@@ -58,7 +59,7 @@ internal data class SelectResultImpl<Table : Any>(
 
     override suspend fun single(): Table = adapter.run {
         db.single(this@SelectResultImpl)
-    } ?: throw SQLiteException("Expected model result not found for Query: $query")
+    } ?: throw SQLiteException("Expected a row but the query returned none")
 
 
     override suspend fun list(): List<Table> =
@@ -66,7 +67,7 @@ internal data class SelectResultImpl<Table : Any>(
 
     override suspend fun <OtherTable : Any> single(adapter: QueryOps<OtherTable>): OtherTable =
         adapter.run { db.single(this@SelectResultImpl) }
-            ?: throw SQLiteException("Expected model result not found for Query: $query")
+            ?: throw SQLiteException("Expected a row but the query returned none")
 
     override suspend fun <OtherTable : Any> singleOrNull(adapter: QueryOps<OtherTable>): OtherTable? =
         adapter.run { db.single(this@SelectResultImpl) }
@@ -139,5 +140,20 @@ suspend fun <Table : Any, OtherTable : Any>
 suspend fun <Table : Any> ExecutableQuery<SelectResult<Table>>.cursor(
     db: DatabaseConnection
 ) = db.generatedDatabase.readableTransaction {
-    db.rawQuery(query)
+    val args = mutableListOf<Any?>()
+    val sql = this@cursor.sql(args)
+    db.rawQuery(sql, args)
+}
+
+/** Returns the first match, preserving the legacy singleOrNull behavior. */
+suspend fun <T : Any> ExecutableQuery<SelectResult<T>>.firstOrNull(db: DatabaseConnection): T? =
+    execute(db).singleOrNull()
+
+/** Fail on zero or multiple rows without loading the entire result set. */
+suspend fun <T : Any> ExecutableQuery<SelectResult<T>>.exactlyOne(db: DatabaseConnection): T {
+    val result = execute(db)
+    require(result is SelectResultImpl<T>) { "Expected a DBFlow select" }
+    val inner = result.query.trimEnd().removeSuffix(";")
+    val rows = result.copy(query = "SELECT * FROM ($inner) LIMIT 2").list()
+    return rows.single()
 }

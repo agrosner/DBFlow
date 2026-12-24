@@ -1,102 +1,57 @@
 package com.dbflow5.database
 
 import android.content.Context
-import com.dbflow5.config.FlowLog
-import java.io.FileInputStream
-import java.io.IOException
+import android.database.sqlite.SQLiteDatabase
+import android.system.Os
+import java.io.File
+import java.io.FileNotFoundException
 
 actual class DatabaseBackup(
     private val context: Context,
     private val generatedDatabase: GeneratedDatabase,
     private val databaseWriter: DatabaseWriter = DatabaseWriter(),
 ) {
-
-    /**
-     * @return the temporary database file name for when we have backups enabled
-     * [DBFlowDatabase.getBackupEnabled]
-     */
-    private val tempDbFileName: String
-        get() = getTempDbFileName(generatedDatabase)
-
-    private fun moveDB(databaseName: String, tempDBName: String, prepackagedName: String) {
-        val dbPath = context.getDatabasePath(databaseName)
-
-        // If the database already exists, and is ok return
-        if (dbPath.exists()) {
-            return
-        }
-
-        // Make sure we have a path to the file
-        dbPath.parentFile.mkdirs()
-
-        // Try to copy database file
-        try {
-            // check existing and use that as backup
-            val existingDb = context.getDatabasePath(tempDBName)
-            // if it exists and the integrity is ok we use backup as the main DB is no longer valid
-            val inputStream = if (existingDb.exists()) {
-                FileInputStream(existingDb)
-            } else {
-                context.assets.open(prepackagedName)
-            }
-            databaseWriter.write(dbPath, inputStream)
-        } catch (e: IOException) {
-            FlowLog.log(FlowLog.Level.W, "Failed to open file", throwable = e)
-        }
-    }
-
+    private val live get() = context.getDatabasePath(generatedDatabase.databaseFileName)
+    private val backup get() = context.getDatabasePath(getTempDbFileName(generatedDatabase))
 
     actual fun movePrepackaged(databaseName: String, prepackagedName: String) {
-        moveDB(databaseName, tempDbFileName, prepackagedName)
+        val destination = context.getDatabasePath(databaseName)
+        if (destination.exists()) return
+        val input = try {
+            context.assets.open(prepackagedName)
+        } catch (_: FileNotFoundException) {
+            return
+        }
+        input.use { source ->
+            stageDatabase(destination, ::validate, ::replace) { databaseWriter.write(it, source) }
+        }
     }
 
     actual fun restoreDatabase(databaseName: String, prepackagedName: String) {
-        moveDB(databaseName, generatedDatabase.databaseFileName, prepackagedName)
+        movePrepackaged(databaseName, prepackagedName)
     }
 
     actual fun restoreBackup(): Boolean {
-        var success = true
-
-        val db = context.getDatabasePath(tempDbFileName)
-        val corrupt = context.getDatabasePath(generatedDatabase.databaseName)
-        if (corrupt.delete()) {
-            try {
-                databaseWriter.write(corrupt, FileInputStream(db))
-            } catch (e: IOException) {
-                FlowLog.logError(e)
-                success = false
-            }
-
-        } else {
-            FlowLog.log(FlowLog.Level.E, "Failed to delete DB")
-        }
-        return success
+        check(!generatedDatabase.isOpen && !generatedDatabase.isInMemory) { "Close the file database first" }
+        if (!backup.isFile) return false
+        stageDatabase(live, ::validate, ::replace) { backup.copyTo(it, overwrite = true) }
+        return true
     }
 
     actual fun backupDB() {
-        val backup = context.getDatabasePath(tempDbFileName)
-        val temp =
-            context.getDatabasePath("${TEMP_DB_NAME}-2-${generatedDatabase.databaseFileName}")
-
-        // if exists we want to delete it before rename
-        if (temp.exists()) {
-            temp.delete()
+        if (generatedDatabase.writableDatabase !is AndroidDatabase) {
+            throw UnsupportedOperationException("Use the driver's encrypted backup API")
         }
+        stageDatabase(backup, ::validate, ::replace) { generatedDatabase.snapshot(it) }
+    }
 
-        backup.renameTo(temp)
-        if (backup.exists()) {
-            backup.delete()
-        }
-        val existing = context.getDatabasePath(generatedDatabase.databaseFileName)
+    private fun replace(source: File, destination: File) = Os.rename(source.path, destination.path)
 
-        try {
-            backup.parentFile.mkdirs()
-            databaseWriter.write(backup, FileInputStream(existing))
-            temp.delete()
-        } catch (e: Exception) {
-            FlowLog.logError(e)
-
+    private fun validate(file: File) {
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("PRAGMA quick_check(1)", null).use {
+                check(it.moveToFirst() && it.getString(0) == "ok") { "Invalid database snapshot" }
+            }
         }
     }
 }
-

@@ -43,11 +43,7 @@ internal class JDBCConnectionWrapper(
         if (!isClosed) {
             close()
         }
-        if (name != null) {
-            File(name).delete()
-            File("$name-wal").delete()
-            File("$name-shm").delete()
-        }
+        name?.let(::deleteFiles)
     }
 
     fun createStatement(): Statement = connection.createStatement()
@@ -55,24 +51,48 @@ internal class JDBCConnectionWrapper(
     fun prepareStatement(query: String): PreparedStatement =
         connection.prepareStatement(query, Statement.RETURN_GENERATED_KEYS)
 
+    private var rollbackOnly = false
+
     fun beginTransaction() {
-        if (transactionDepth.getAndIncrement() == 0) {
+        if (!inTransaction) {
             connection.autoCommit = false
+            rollbackOnly = false
         }
+        transactionDepth.incrementAndGet()
     }
 
     fun setTransactionSuccessful() {
-        if (transactionDepth.decrementAndGet() == 0) {
-            connection.commit()
-            connection.autoCommit = true
+        check(inTransaction)
+        if (transactionDepth.value > 1) {
+            transactionDepth.decrementAndGet()
+            return
         }
+        // Leave the outer transaction active if commit fails so the caller can roll back.
+        check(!rollbackOnly) { "Nested transaction failed" }
+        connection.commit()
+        transactionDepth.value = 0
+        resetAutoCommit()
     }
 
     fun rollback() {
-        if (transactionDepth.value > 0) {
-            transactionDepth.value = 0
+        if (!inTransaction) return
+        rollbackOnly = true
+        if (transactionDepth.decrementAndGet() != 0) return
+        try {
             connection.rollback()
+            resetAutoCommit()
+        } catch (failure: Throwable) {
+            close()
+            throw failure
+        }
+    }
+
+    private fun resetAutoCommit() {
+        try {
             connection.autoCommit = true
+        } catch (failure: Throwable) {
+            close()
+            throw failure
         }
     }
 
@@ -83,6 +103,13 @@ internal class JDBCConnectionWrapper(
     }
 
     companion object {
+        internal fun deleteFiles(name: String) {
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+                val file = File(name + suffix)
+                check(!file.exists() || (file.isFile && file.delete())) { "Cannot delete database file" }
+            }
+        }
+
 
         fun openDatabase(name: String) = openDatabaseConnection(
             name = name,

@@ -182,35 +182,35 @@ internal data class InsertImpl<Table : Any>(
         override val subquery: ExecutableQuery<SelectResult<Any>>? = null,
         private val resultFactory: ResultFactory<Long> = InsertResultFactory(adapter),
 ) : InsertWithValues<Table>, InsertWithConflict<Table>, InsertStart<Table>,
-    InsertWithSelect<Table, Any> {
-    override val query: String by lazy {
-        buildString {
-            append("INSERT ")
-            if (conflictAction != ConflictAction.NONE) {
-                append("OR $conflictAction ")
+    InsertWithSelect<Table, Any>, Bindable {
+    override val query: String by lazy { render(null) }
+
+    override fun render(args: MutableList<Any?>?): String = buildString {
+        append("INSERT ")
+        if (conflictAction != ConflictAction.NONE) {
+            append("OR $conflictAction ")
+        }
+        append("INTO ${adapter.sqlName()}")
+        columns
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { propList ->
+                append("(${propList.joinToString { it.query }})")
             }
-            append("INTO ${adapter.sqlName()}")
-            columns
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { propList ->
-                    append("(${propList.joinToString { it.query }})")
-                }
-            if (subquery != null) {
-                append(" ${subquery.query}")
+        if (subquery != null) {
+            append(" ${subquery.sql(args)}")
+        } else {
+            if (values.isEmpty()) {
+                throw IllegalStateException(
+                    "The insert of ${adapter.sqlName()} " +
+                        "should have at least one value specified for the insert"
+                )
             } else {
-                if (values.isEmpty()) {
-                    throw IllegalStateException(
-                        "The insert of ${adapter.sqlName()} " +
-                            "should have at least one value specified for the insert"
-                    )
-                } else {
-                    // guaranteed based on API we have same set of columns _and_ values
-                    append(" VALUES(")
-                    values.forEachIndexed { index, list ->
-                        if (index > 0) append(",(")
-                        append(list.joinToString { InferredObjectConverter.convert(it) })
-                            .append(")")
-                    }
+                // guaranteed based on API we have same set of columns _and_ values
+                append(" VALUES(")
+                values.forEachIndexed { index, list ->
+                    if (index > 0) append(",(")
+                    append(list.joinToString { InferredObjectConverter.parameter(it, args) })
+                        .append(")")
                 }
             }
         }
@@ -248,5 +248,5 @@ internal data class InsertImpl<Table : Any>(
         ) as InsertWithSelect<Table, OtherTable>
 
     override suspend fun execute(db: DatabaseConnection): Long =
-        resultFactory.run { db.createResult(query) }
+        runBound(db, resultFactory)
 }

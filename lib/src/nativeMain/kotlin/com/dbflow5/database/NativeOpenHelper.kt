@@ -2,10 +2,8 @@ package com.dbflow5.database
 
 import co.touchlab.sqliter.DatabaseConfiguration
 import co.touchlab.sqliter.DatabaseFileContext
-import co.touchlab.sqliter.JournalMode
 import co.touchlab.sqliter.createDatabaseManager
 import co.touchlab.sqliter.deleteDatabase
-import co.touchlab.sqliter.updateJournalMode
 import com.dbflow5.database.migration.DefaultMigrator
 import com.dbflow5.database.migration.Migrator
 import com.dbflow5.delegates.databaseProperty
@@ -36,9 +34,9 @@ class NativeOpenHelper(
                 NativeDatabaseConnection(generatedDatabase, connection)
             )
         },
-        upgrade = { connection, upgrade, version ->
+        upgrade = { connection, oldVersion, newVersion ->
             databaseHelperDelegate.onUpgrade(
-                NativeDatabaseConnection(generatedDatabase, connection), version, upgrade
+                NativeDatabaseConnection(generatedDatabase, connection), oldVersion, newVersion
             )
         },
         inMemory = generatedDatabase.isInMemory,
@@ -66,7 +64,15 @@ class NativeOpenHelper(
         get() = currentConnection?.isOpen == true
 
     override fun setWriteAheadLoggingEnabled(enabled: Boolean, connection: DatabaseConnection) {
-        (connection as NativeDatabaseConnection).db.updateJournalMode(if (enabled) JournalMode.WAL else JournalMode.DELETE)
+        if (generatedDatabase.isInMemory) return
+        val statement = connection.compileStatement(
+            if (enabled) "PRAGMA journal_mode=WAL" else "PRAGMA journal_mode=TRUNCATE"
+        )
+        try {
+            statement.simpleQueryForString()
+        } finally {
+            statement.close()
+        }
     }
 
     override fun setDatabaseListener(callback: DatabaseCallback?) {

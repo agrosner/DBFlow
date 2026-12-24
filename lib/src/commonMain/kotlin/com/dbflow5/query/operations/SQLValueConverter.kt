@@ -20,11 +20,12 @@ fun interface SQLValueConverter<ValueType> {
 /**
  * Wraps the [SQLValueConverter] with support for nulls.
  */
-fun <ValueType> SQLValueConverter<ValueType>.nullableConverter() =
-    SQLValueConverter<ValueType?> { value ->
-        if (value == null) InferredObjectConverter.convert(value)
-        else this@nullableConverter.convert(value)
-    }
+fun <ValueType> SQLValueConverter<ValueType>.nullableConverter(): SQLValueConverter<ValueType?> =
+    NullableConverter(this)
+
+internal class NullableConverter<T>(val delegate: SQLValueConverter<T>) : SQLValueConverter<T?> {
+    override fun convert(value: T?): String = if (value == null) "NULL" else delegate.convert(value)
+}
 
 object NumberQueryConverter : SQLValueConverter<Number> {
     override fun convert(value: Number): String = value.toString()

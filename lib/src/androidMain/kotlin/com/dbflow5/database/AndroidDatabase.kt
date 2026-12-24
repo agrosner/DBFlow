@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteException
 class AndroidDatabase internal constructor(
     val database: SQLiteDatabase,
     override val generatedDatabase: GeneratedDatabase,
-) : DatabaseConnection {
+) : DatabaseConnection, BoundQueryDriver {
 
     override fun execute(query: String) {
         rethrowDBFlowException { database.execSQL(query) }
@@ -22,8 +22,8 @@ class AndroidDatabase internal constructor(
         get() = database.isOpen
 
     override suspend fun <R> executeTransaction(dbFn: suspend DatabaseConnection.() -> R): R {
+        database.beginTransaction()
         try {
-            database.beginTransaction()
             val result = dbFn()
             database.setTransactionSuccessful()
             return result
@@ -38,6 +38,16 @@ class AndroidDatabase internal constructor(
     override fun compileStatement(rawQuery: String): DatabaseStatement = rethrowDBFlowException {
         AndroidDatabaseStatement.from(database.compileStatement(rawQuery), database)
     }
+
+    override fun queryWithArguments(sql: String, arguments: List<Any?>): FlowCursor =
+        rethrowDBFlowException {
+            AndroidFlowCursor(database.rawQueryWithFactory({ _, driver, table, query ->
+                arguments.forEachIndexed { index, value ->
+                    android.database.DatabaseUtils.bindObjectToProgram(query, index + 1, value)
+                }
+                android.database.sqlite.SQLiteCursor(driver, table, query)
+            }, sql, emptyArray(), ""))
+        }
 
     override fun rawQuery(query: String): FlowCursor =
         rethrowDBFlowException { AndroidFlowCursor(database.rawQuery(query, null)) }

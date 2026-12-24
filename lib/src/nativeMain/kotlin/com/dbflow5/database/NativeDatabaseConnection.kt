@@ -9,9 +9,10 @@ import kotlinx.atomicfu.atomic
 class NativeDatabaseConnection(
     override val generatedDatabase: GeneratedDatabase,
     internal val db: DatabaseConnection,
-) : com.dbflow5.database.DatabaseConnection {
+) : com.dbflow5.database.DatabaseConnection, BoundQueryDriver {
 
     private var inTransaction by atomic(false)
+    private var rollbackOnly = false
 
     override val isInTransaction: Boolean
         get() = inTransaction
@@ -19,26 +20,31 @@ class NativeDatabaseConnection(
         get() = db.getVersion()
 
     override fun execute(query: String) = rethrowDBFlowException {
-        FlowLog.log(FlowLog.Level.D, "Executing query", query)
+        FlowLog.log(FlowLog.Level.D, "Executing query")
         db.rawExecSql(query)
     }
 
     override suspend fun <R> executeTransaction(dbFn: suspend com.dbflow5.database.DatabaseConnection.() -> R): R {
-        // only allow a single transaction to occur.
-        val wasInTransaction = inTransaction
+        if (inTransaction) {
+            try {
+                return dbFn()
+            } catch (failure: Throwable) {
+                rollbackOnly = true
+                throw failure
+            }
+        }
+        db.beginTransaction()
+        inTransaction = true
+        rollbackOnly = false
         try {
-            if (!wasInTransaction) {
-                db.beginTransaction()
-                inTransaction = true
-            }
             val result = dbFn()
-            if (!wasInTransaction) {
-                db.setTransactionSuccessful()
-            }
+            check(!rollbackOnly) { "Nested transaction failed" }
+            db.setTransactionSuccessful()
             return result
         } finally {
-            if (!wasInTransaction) {
+            try {
                 db.endTransaction()
+            } finally {
                 inTransaction = false
             }
         }
@@ -49,9 +55,17 @@ class NativeDatabaseConnection(
         NativeDatabaseStatement(db.createStatement(rawQuery))
     }
 
-    override fun rawQuery(query: String): FlowCursor = rethrowDBFlowException {
-        // library throws exception if trying to create statement of table not created
-        NativeFlowCursor(db.createStatement(query).query())
+    override fun rawQuery(query: String): FlowCursor = queryWithArguments(query, emptyList())
+
+    override fun queryWithArguments(sql: String, arguments: List<Any?>): FlowCursor = rethrowDBFlowException {
+        val statement = db.createStatement(sql)
+        try {
+            NativeDatabaseStatement(statement).bindArguments(arguments)
+            NativeFlowCursor(statement.query(), statement)
+        } catch (failure: Throwable) {
+            statement.finalizeStatement()
+            throw failure
+        }
     }
 
     override val isOpen: Boolean

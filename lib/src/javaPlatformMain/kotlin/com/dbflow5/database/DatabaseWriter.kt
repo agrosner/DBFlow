@@ -22,17 +22,11 @@ internal class DatabaseWriterImpl : DatabaseWriter {
      * @throws IOException
      */
     override fun write(dbPath: File, existingDB: InputStream) {
-        val output = FileOutputStream(dbPath)
-
-        val buffer = ByteArray(1024)
-        var length: Int = existingDB.read(buffer)
-        while (length > 0) {
-            output.write(buffer, 0, length)
-            length = existingDB.read(buffer)
+        existingDB.use { input ->
+            FileOutputStream(dbPath).use { output ->
+                input.copyTo(output)
+                output.fd.sync()
+            }
         }
-
-        output.flush()
-        output.close()
-        existingDB.close()
     }
 }

@@ -54,7 +54,7 @@ data class TableOpsImpl<Table : Any>(
         action: ChangeAction,
         query: CompilableQuery
     ) {
-        log(FlowLog.Level.D, "Executing TableOperation($action)", query.query)
+        log(FlowLog.Level.D, "Executing TableOperation($action)")
     }
 
     private fun DatabaseConnection.bind(

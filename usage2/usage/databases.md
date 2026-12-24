@@ -69,5 +69,23 @@ db.writableTransaction { userAdapter.save(user) }
 val users = db.readableTransaction { db.userAdapter.select().list() }
 ```
 
+The `read` and `write` extensions in `com.dbflow5.database` both expose the
+database as `db`. Use `db.modelAdapter<User>()` to look up a table on this
+database. Nest transactions only on the same database.
+
 Keep an instance of each database and pass it to the code that uses it.
 Use distinct model types for separate databases.
+
+## JVM applications
+
+Pass `DBPlatformSettings(directory = File("data"))` to choose a directory.
+Callbacks default to `Dispatchers.Default`. Supply a UI dispatcher if needed.
+Choose an SLF4J provider in your application to receive logs.
+
+## Snapshots
+
+For a file database, call `db.createBackup()` outside a transaction and
+wait for completion. It requires SQLite with `VACUUM INTO` support.
+Close all connections before calling `db.restoreBackup()` on a background
+thread. A missing backup returns `false`. A failed integrity check throws
+before replacing the database. Use the driver's backup API for encrypted databases.

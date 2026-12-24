@@ -1,15 +1,14 @@
 package com.dbflow5.config
 
-import org.slf4j.simple.SimpleLoggerFactory
+import org.slf4j.LoggerFactory
 
-private val factory = SimpleLoggerFactory()
 
 actual fun FlowLog.Level.call(
     tag: String,
     message: String?,
     throwable: Throwable?
 ) {
-    val logger = factory.getLogger("DBFlow")
+    val logger = LoggerFactory.getLogger("DBFlow")
     val msg = "$tag: $message"
     when (this) {
         FlowLog.Level.V -> logger.trace(msg, throwable)

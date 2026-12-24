@@ -38,3 +38,14 @@ against `master`. The Apple consumer tests run on Apple Silicon with Xcode.
 
 Started at [Raizlabs](https://www.raizlabs.com) / [Rightpoint](https://www.rightpoint.com).
 Maintained by [Andrew Grosner](https://github.com/agrosner).
+
+## Build performance
+
+After staging the [local Maven repository](usage2/publishing.md), run
+`python3 scripts/benchmark_build.py --verify-cache --configuration-cache`
+to check generation reuse and cleanup. Run `python3 scripts/benchmark_build.py`
+for consumer timings. Add `--project repository` to measure the test module.
+Use `--no-incremental` for comparison.
+
+The [browser prototype](integration-tests/web) exercises Kotlin/JS and
+Kotlin/Wasm with SQLite in a worker. It is separate from the published runtime.
